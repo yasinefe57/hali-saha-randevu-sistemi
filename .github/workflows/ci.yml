@@ -1,0 +1,75 @@
+name: CI Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  validate:
+    name: Lint, Type-Check, Test & Build
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: halisaha
+          POSTGRES_PASSWORD: halisaha_dev_pass
+          POSTGRES_DB: halisaha_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "npm"
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run Linter
+        run: npm run lint
+
+      - name: Run TypeScript Check
+        run: npm run type-check
+
+      - name: Run Tests
+        run: npm run test
+        env:
+          NODE_ENV: test
+          DATABASE_URL: "postgresql://halisaha:halisaha_dev_pass@localhost:5432/halisaha_db"
+          REDIS_URL: "redis://localhost:6379"
+          NEXTAUTH_SECRET: "ci-pipeline-mock-secret-for-testing-purposes-32-chars"
+
+      - name: Generate Prisma Client
+        run: npm run db:generate --workspace=@halisaha/database
+
+      - name: Build Applications
+        run: npm run build
+        env:
+          DATABASE_URL: "postgresql://halisaha:halisaha_dev_pass@localhost:5432/halisaha_db"
+          REDIS_URL: "redis://localhost:6379"
+          NEXTAUTH_SECRET: "ci-pipeline-mock-secret-for-testing-purposes-32-chars"
+
