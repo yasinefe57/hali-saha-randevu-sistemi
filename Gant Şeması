@@ -1,0 +1,91 @@
+[hal_saha_randevu_sistemi_3_haftal_k_gantt_emas.md](https://github.com/user-attachments/files/36080723/hal_saha_randevu_sistemi_3_haftal_k_gantt_emas.md)
+# Halısaha Randevu Sistemi - 3 Haftalık Proje Planı ve Gantt Şeması
+
+Bu belge, **Halısaha Randevu Sistemi** projesinin **18 fazlık** geliştirme sürecini **3 haftalık (21 günlük)** bir sprint takvimine bölen proje planını ve Gantt şemasını içermektedir.
+
+---
+
+## 1. Gantt Şeması (Görsel Zaman Çizelgesi)
+
+```mermaid
+gantt
+    title Halısaha Randevu Sistemi - 3 Haftalık Geliştirme Planı (18 Faz)
+    dateFormat  YYYY-MM-DD
+    axisFormat  %d %b
+    excludes    none
+
+    section 1. Hafta: Analiz, Mimari ve Temel Altyapı
+    Faz 1: Gereksinim Analizi & Kapsam Belirleme      :done,    f1, 2026-12-09, 1d
+    Faz 2: Veritabanı (ER) Diyagramı Tasarımı         :active,  f2, after f1, 1d
+    Faz 3: UI/UX Wireframe ve Arayüz Tasarımı         :         f3, after f2, 2d
+    Faz 4: Proje Ortamı & Git Repo Kurulumu           :         f4, after f2, 1d
+    Faz 5: Backend Mimari & Veritabanı Bağlantısı     :         f5, after f4, 1d
+    Faz 6: Kullanıcı Kayıt, Giriş ve Yetkilendirme    :         f6, after f5, 2d
+
+    section 2. Hafta: Çekirdek Modüller ve Rezervasyon Motoru
+    Faz 7: Saha & Tesis Yönetimi (CRUD İşlemleri)     :         f7, after f6, 1d
+    Faz 8: Dinamik Saat Dilimi & Fiyatlandırma        :         f8, after f7, 1d
+    Faz 9: Müsaitlik Kontrolü & Rezervasyon Motoru    :         f9, after f8, 2d
+    Faz 10: Çakışma Önleme & Kilitleme Mekanizması    :         f10, after f9, 1d
+    Faz 11: Abonelik ve Sabit Saat Rezervasyonları    :         f11, after f10, 1d
+    Faz 12: Online Ödeme / Kapora Entegrasyonu        :         f12, after f11, 2d
+
+    section 3. Hafta: Panel, Bildirimler, Test ve Yayın
+    Faz 13: Saha Sahibi / Admin Yönetim Paneli        :         f13, after f12, 2d
+    Faz 14: Kullanıcı Profili ve Randevu Geçmişi      :         f14, after f12, 1d
+    Faz 15: SMS / E-Posta Bildirim ve Hatırlatıcılar  :         f15, after f13, 1d
+    Faz 16: Maç Arkadaşı Bulma / Eksik Oyuncu Modülü  :         f16, after f14, 1d
+    Faz 17: Birim, Entegrasyon ve Güvenlik Testleri   :         f17, after f15, 2d
+    Faz 18: Sunucu Kurulumu, Deployment ve Canlıya Alış:        f18, after f17, 1d
+```
+
+---
+
+## 2. Haftalık Faz Detayları ve İş Kırılımı (WBS)
+
+### 1. Hafta: Analiz, Tasarım ve Kimlik Doğrulama (Gün 1 - 7)
+Bu haftanın amacı projenin iskeletini kurmak, veritabanı ilişkilerini oturtmak ve kullanıcıların sisteme giriş yapabilmesini sağlamaktır.
+
+| Faz | Faz Adı | Süre | Gün Aralığı | Çıktılar / Hedefler |
+| :--- | :--- | :--- | :--- | :--- |
+| **Faz 1** | Gereksinim Analizi & Kapsam | 1 Gün | Gün 1 | Kullanıcı rolleri (Oyuncu, Saha Sahibi, Admin) ve iş kurallarının netleşmesi. |
+| **Faz 2** | Veritabanı (ER) Tasarımı | 1 Gün | Gün 2 | `Users`, `Fields`, `Reservations`, `Payments`, `Subscriptions` tablolarının oluşturulması. |
+| **Faz 3** | UI/UX Wireframe & Tasarım | 2 Gün | Gün 3 - 4 | Mobil uyumlu rezervasyon ekranı ve admin paneli tasarımları. |
+| **Faz 4** | Proje Ortamı & Repo Kurulumu | 1 Gün | Gün 3 | Frontend ve Backend klasör yapıları, Git versiyon kontrolü ve CI/CD temeli. |
+| **Faz 5** | Backend & DB Bağlantısı | 1 Gün | Gün 4 | API mimarisinin kurulması, ORM/Veritabanı migrasyonlarının çalıştırılması. |
+| **Faz 6** | Auth & Yetkilendirme (JWT) | 2 Gün | Gün 5 - 6 | Kayıt olma, giriş yapma, şifre sıfırlama ve rol bazlı erişim kontrolü (RBAC). |
+
+---
+
+### 2. Hafta: Çekirdek Rezervasyon Motoru ve Ödeme (Gün 8 - 14)
+Bu hafta sistemin kalbi olan saha tanımlama, saat seçimi, çakışma önleme ve ödeme adımları tamamlanacaktır.
+
+| Faz | Faz Adı | Süre | Gün Aralığı | Çıktılar / Hedefler |
+| :--- | :--- | :--- | :--- | :--- |
+| **Faz 7** | Saha & Tesis Yönetimi | 1 Gün | Gün 7 | Saha ekleme, düzenleme, fotoğraf yükleme ve saha özellikleri (açık/kapalı, zemin). |
+| **Faz 8** | Dinamik Saat & Fiyatlandırma | 1 Gün | Gün 8 | Çalışma saatleri, gece/gündüz tarifeleri ve hafta sonu fiyat farkı kuralları. |
+| **Faz 9** | Rezervasyon Motoru | 2 Gün | Gün 9 - 10 | Tarih ve saate göre boş/dolu slotların listelenmesi ve randevu oluşturma akışı. |
+| **Faz 10** | Çakışma Önleme (Locking) | 1 Gün | Gün 11 | Aynı anda aynı saati seçen iki kullanıcı için geçici slot kilitleme mekanizması. |
+| **Faz 11** | Abonelik (Sabit Saat) Sistemi | 1 Gün | Gün 12 | Her hafta aynı gün ve saatte düzenli maç yapan gruplar için otomatik tekrarlayan kayıt. |
+| **Faz 12** | Online Ödeme / Kapora | 2 Gün | Gün 13 - 14 | Sanal POS (iyzico/PayTR vb.) entegrasyonu ile kapora veya tam ücret tahsilatı. |
+
+---
+
+### 3. Hafta: Yönetim Panelleri, Bildirimler ve Yayın (Gün 15 - 21)
+Son haftada yönetim ekranları, otomatik hatırlatıcılar, kapsamlı testler ve canlı sunucuya geçiş işlemleri gerçekleştirilecektir.
+
+| Faz | Faz Adı | Süre | Gün Aralığı | Çıktılar / Hedefler |
+| :--- | :--- | :--- | :--- | :--- |
+| **Faz 13** | Saha Sahibi / Admin Paneli | 2 Gün | Gün 15 - 16 | Günlük/haftalık doluluk takvimi, manuel randevu ekleme/iptal ve gelir raporları. |
+| **Faz 14** | Kullanıcı Profili & Geçmiş | 1 Gün | Gün 15 | Kullanıcının aktif randevularını görüntülemesi, iptal/iade talebi oluşturması. |
+| **Faz 15** | SMS / E-Posta Bildirimleri | 1 Gün | Gün 17 | Randevu onayı ve maçtan 2 saat önce otomatik SMS/E-posta hatırlatma servisi. |
+| **Faz 16** | Eksik Oyuncu / Rakip Bulma | 1 Gün | Gün 16 | Maça adam eksiği olan takımların ilan açabilmesi ve diğer oyuncuların başvurması. |
+| **Faz 17** | Test ve Hata Ayıklama (QA) | 2 Gün | Gün 18 - 19 | Ödeme senaryoları, çakışma testleri, mobil uyumluluk ve güvenlik kontrolleri. |
+| **Faz 18** | Deployment & Canlıya Alış | 1 Gün | Gün 20 - 21 | Domain, SSL sertifikası, sunucu yapılandırması ve sistemin yayına alınması. |
+
+---
+
+## 3. Kritik Yol ve Tavsiyeler
+* **Paralel İlerleme:** 3-4. günlerde UI tasarımı sürerken Backend kurulumu paralel yürütülmelidir. Aynı şekilde 15-16. günlerde Admin Paneli ile Kullanıcı Profili eşzamanlı kodlanmalıdır.
+* **Kritik Eşik (Faz 9-10):** Rezervasyon çakışmalarının (Double Booking) veritabanı seviyesinde `UNIQUE` kısıtlamalar ve geçici oturum kilidiyle çözüldüğünden emin olunmalıdır.
+* **Test Tamponu:** 21. gün tamamen olası canlı ortam hatalarını (hotfix) çözmek için tampon gün olarak bırakılmıştır.
