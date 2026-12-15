@@ -8,13 +8,13 @@
 - Teklif süresi dolarsa sıradaki talebe geçilir.
 
 ## Görevler
-- [ ] Bekleme listesi kaydı ve sıra numarası.
-- [ ] Aynı kullanıcı/takımın aynı slot için mükerrer talebini engelle.
-- [ ] Teklif için atomik slot hold ve son tarih.
-- [ ] Teklif kabul/ret/süre aşımı iş akışları.
-- [ ] Bildirim ve kullanıcıya sıra/son tarih bilgisi.
-- [ ] İptal edilen ilk rezervasyonun sahibine ödeme/iptal durumu bildirimi.
-- [ ] Admin için bekleme listesi görünümü.
+- [x] Bekleme listesi kaydı ve sıra numarası.
+- [x] Aynı kullanıcı/takımın aynı slot için mükerrer talebini engelle.
+- [x] Teklif için atomik slot hold ve son tarih.
+- [x] Teklif kabul/ret/süre aşımı iş akışları.
+- [x] Bildirim ve kullanıcıya sıra/son tarih bilgisi.
+- [x] İptal edilen ilk rezervasyonun sahibine ödeme/iptal durumu bildirimi.
+- [x] Admin için bekleme listesi görünümü.
 
 ## Kabul kriterleri
 - Aynı slot aynı anda iki takıma teklif edilmiyor.

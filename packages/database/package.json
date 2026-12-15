@@ -13,13 +13,16 @@
   },
   "scripts": {
     "db:generate": "prisma generate",
-    "type-check": "tsc --noEmit"
+    "db:seed": "node prisma/seed.js",
+    "type-check": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0"
   },
   "devDependencies": {
     "prisma": "^5.22.0",
-    "typescript": "^5.6.3"
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.4"
   }
 }

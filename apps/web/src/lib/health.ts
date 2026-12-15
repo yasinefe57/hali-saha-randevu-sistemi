@@ -49,3 +49,4 @@ export async function checkHealth(options?: { skipDb?: boolean }): Promise<{
     data: response,
   };
 }
+

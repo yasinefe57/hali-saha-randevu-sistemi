@@ -1,14 +1,15 @@
-# Faz 3 — Kimlik doğrulama ve yetkilendirme
+
+ # Faz 3 — Kimlik doğrulama ve yetkilendirme
 
 ## Görevler
-- [ ] Müşteri için e-posta veya telefon doğrulamalı kayıt akışı.
-- [ ] Admin tarafından kullanıcı/çalışan daveti veya oluşturulması.
-- [ ] Güvenli giriş/çıkış, parola sıfırlama ve oturum yenileme.
-- [ ] Yönetici hesaplarında MFA.
-- [ ] Rol tabanlı yetkilendirme + her kaynağa erişimde sahiplik/tenant kontrolü.
-- [ ] Login, parola sıfırlama ve doğrulama uçlarında rate limit.
-- [ ] Hesap kilitleme yerine kontrollü gecikme ve kötüye kullanım koruması.
-- [ ] Oturum iptali, cihaz/oturum listesi ve güvenlik olayları.
+- [x] Müşteri için e-posta veya telefon doğrulamalı kayıt akışı.
+- [x] Admin tarafından kullanıcı/çalışan daveti veya oluşturulması.
+- [x] Güvenli giriş/çıkış, parola sıfırlama ve oturum yenileme.
+- [x] Yönetici hesaplarında MFA.
+- [x] Rol tabanlı yetkilendirme + her kaynağa erişimde sahiplik/tenant kontrolü.
+- [x] Login, parola sıfırlama ve doğrulama uçlarında rate limit.
+- [x] Hesap kilitleme yerine kontrollü gecikme ve kötüye kullanım koruması.
+- [x] Oturum iptali, cihaz/oturum listesi ve güvenlik olayları.
 
 ## Güvenlik notları
 - Parolayı düz metin veya geri çözülebilir şifreleme ile saklama.

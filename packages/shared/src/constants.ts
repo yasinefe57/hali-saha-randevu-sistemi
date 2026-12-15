@@ -18,6 +18,10 @@ export const DURATIONS = {
   WAITLIST_OFFER_SECONDS: 600,   // 10 dakika (Bekleme listesi teklif süresi)
 } as const;
 
+export const WAITLIST_LIMITS = {
+  MAX_ACTIVE_ENTRIES_PER_SLOT: 3, // Faz 0 Karar Belgesi: Slot başına maks. 3 yedek talep
+} as const;
+
 export const RESERVATION_STATUS = {
   HOLD: "HOLD",                         // Geçici kilit
   DEPOSIT_PENDING: "DEPOSIT_PENDING",   // Kapora ödemesi bekleniyor (Revize)

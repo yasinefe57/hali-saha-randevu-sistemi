@@ -1,29 +1,25 @@
-/**
- * Database client singleton with graceful fallback for Faz 1 skeleton/tests.
- */
+export * from "@prisma/client";
+export * from "./tenant";
+export * from "./booking-validator";
+export * from "./booking-state-machine";
+export * from "./calendar-pricing";
+export * from "./payment-helpers";
+export * from "./waitlist-helpers";
+export * from "./notification-helpers";
 
-export interface IDatabaseClient {
-  $queryRaw<T = unknown>(query: TemplateStringsArray | string, ...values: unknown[]): Promise<T>;
+import { PrismaClient } from "@prisma/client";
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __prisma: PrismaClient | undefined;
 }
 
-class MockPrismaClient implements IDatabaseClient {
-  async $queryRaw<T = unknown>(_query: TemplateStringsArray | string, ..._values: unknown[]): Promise<T> {
-    return [{ 1: 1 }] as unknown as T;
-  }
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let clientInstance: any;
-
-try {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { PrismaClient } = require("@prisma/client");
-  clientInstance = new PrismaClient({
+export const prisma: PrismaClient =
+  globalThis.__prisma ||
+  new PrismaClient({
     log: process.env["NODE_ENV"] === "development" ? ["query", "error", "warn"] : ["error"],
   });
-} catch {
-  // Graceful fallback for test/CI or when prisma generate has not been run
-  clientInstance = new MockPrismaClient();
-}
 
-export const prisma = clientInstance;
+if (process.env["NODE_ENV"] !== "production") {
+  globalThis.__prisma = prisma;
+}

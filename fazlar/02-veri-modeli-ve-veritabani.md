@@ -1,7 +1,7 @@
 # Faz 2 — Veri modeli ve veritabanı
 
 ## Temel varlıklar
-`Tenant/Business`, `Branch`, `Pitch`, `User`, `Membership`, `Role`, `Permission`, `OpeningHours`, `Blackout`, `PriceRule`, `Booking`, `BookingEvent`, `Deposit`, `PaymentAttempt`, `WaitlistEntry`, `Offer`, `Notification`, `AuditLog`.
+`Tenant/Business`, `Branch`, `Pitch`, `User`, `Membership`, `Role`, `Permission`, `OpeningHours`, `Blackout`, `PriceRule`, `Booking`, `BookingEvent`, `Deposit`, `PaymentAttempt`, `WaitlistEntry`, `Offer`, `Notification`, `AuditLog`, `Team`, `TeamMember`, `BookingSeries`, `Coupon`, `Campaign`, `LoyaltyLedger`, `Review`.
 
 ## Kritik kurallar
 - Her işletmeye ait satırlarda `tenant_id` bulunmalı; tenant kapsamı yalnızca frontend filtresine bırakılamaz.
@@ -14,12 +14,12 @@
 - Rezervasyon durum değişiklikleri geçmiş tablosuna append-only olarak kaydedilmeli.
 
 ## Görevler
-- [ ] ER diyagramı oluştur.
-- [ ] Migration ve seed altyapısı kur.
-- [ ] Tenant izolasyon testleri yaz.
-- [ ] Çakışma constraint'ini migration ile ekle.
-- [ ] İndeksleri gerçek sorgulara göre belirle.
-- [ ] Yedekleme, geri yükleme ve migration rollback stratejisini belgele.
+- [x] ER diyagramı oluştur.
+- [x] Migration ve seed altyapısı kur.
+- [x] Tenant izolasyon testleri yaz.
+- [x] Çakışma constraint'ini migration ile ekle.
+- [x] İndeksleri gerçek sorgulara göre belirle.
+- [x] Yedekleme, geri yükleme ve migration rollback stratejisini belgele.
 
 ## Kabul kriterleri
 - İki farklı işletmenin verileri birbirine görünmüyor.

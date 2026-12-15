@@ -24,69 +24,69 @@
 - [x] CI pipeline: lint, type-check, test, build ve güvenlik taraması.
 
 ## Faz 2 — Veri modeli ve veritabanı güvenliği
-- [ ] İşletme/tenant, kullanıcı, rol, izin, şube, saha ve çalışma takvimi tablolarını tasarla.
-- [ ] Rezervasyon, rezervasyon geçmişi, kapora, ödeme denemesi ve bekleme listesi tablolarını tasarla.
-- [ ] Fiyatlandırma, kampanya/indirim, kapalı gün ve özel saat tablolarını tasarla.
-- [ ] Tüm tenant verilerinde tenant kapsamını zorunlu kıl.
-- [ ] Aynı saha/zaman çakışmasını veritabanı seviyesinde engelle.
-- [ ] Para değerlerini kayan nokta değil kuruş gibi en küçük para birimiyle tamsayı sakla.
-- [ ] Tarihleri UTC sakla, işletme saat diliminde göster; gece yarısını aşan seansları doğru modelle.
-- [ ] Foreign key, unique, check constraint ve gerekli indeksleri ekle.
-- [ ] Migration, seed ve yedekleme/geri yükleme süreçlerini oluştur.
+- [x] İşletme/tenant, kullanıcı, rol, izin, şube, saha ve çalışma takvimi tablolarını tasarla.
+- [x] Rezervasyon, rezervasyon geçmişi, kapora, ödeme denemesi ve bekleme listesi tablolarını tasarla.
+- [x] Fiyatlandırma, kampanya/indirim, kapalı gün ve özel saat tablolarını tasarla.
+- [x] Tüm tenant verilerinde tenant kapsamını zorunlu kıl.
+- [x] Aynı saha/zaman çakışmasını veritabanı seviyesinde engelle.
+- [x] Para değerlerini kayan nokta değil kuruş gibi en küçük para birimiyle tamsayı sakla.
+- [x] Tarihleri UTC sakla, işletme saat diliminde göster; gece yarısını aşan seansları doğru modelle.
+- [x] Foreign key, unique, check constraint ve gerekli indeksleri ekle.
+- [x] Migration, seed ve yedekleme/geri yükleme süreçlerini oluştur.
 
 ## Faz 3 — Kimlik doğrulama, üyelik ve yetkilendirme
-- [ ] E-posta/telefon doğrulamalı dış kullanıcı kaydını oluştur.
-- [ ] Admin tarafından kullanıcı/işletme personeli daveti veya kaydı ekle.
-- [ ] Güvenli giriş, çıkış, parola sıfırlama ve oturum yönetimini ekle.
-- [ ] Rol tabanlı ve kaynak bazlı yetkilendirme uygula.
-- [ ] Platform yöneticisi ile işletme yöneticisi yetkilerini ayır.
-- [ ] İşletme personelinin yalnızca yetkili olduğu işletme verisini görmesini sağla.
-- [ ] Brute-force koruması, rate limit ve şüpheli giriş kayıtlarını ekle.
-- [ ] MFA'yı en azından yönetici hesapları için planla/uygula.
+- [x] E-posta/telefon doğrulamalı dış kullanıcı kaydını oluştur.
+- [x] Admin tarafından kullanıcı/işletme personeli daveti veya kaydı ekle.
+- [x] Güvenli giriş, çıkış, parola sıfırlama ve oturum yönetimini ekle.
+- [x] Rol tabanlı ve kaynak bazlı yetkilendirme uygula.
+- [x] Platform yöneticisi ile işletme yöneticisi yetkilerini ayır.
+- [x] İşletme personelinin yalnızca yetkili olduğu işletme verisini görmesini sağla.
+- [x] Brute-force koruması, rate limit ve şüpheli giriş kayıtlarını ekle.
+- [x] MFA'yı en azından yönetici hesapları için planla/uygula.
 
 ## Faz 4 — İşletme, saha ve takvim yönetimi
-- [ ] İşletme profili, iletişim ve adres yönetimini ekle.
-- [ ] Şube ve birden fazla saha tanımlamayı ekle.
-- [ ] Saha kapasitesi, özellikleri, fotoğrafları ve açıklamalarını ekle.
-- [ ] Haftalık çalışma saatleri ve özel kapalı zamanları yönet.
-- [ ] 12:00–ertesi gün 05:00 kuralını sunucu tarafında doğrula.
-- [ ] Maç süresi, başlangıç aralığı ve tampon süre ayarlarını ekle.
-- [ ] Fiyatları gün/saat/saha bazında tanımla.
-- [ ] Admin takviminde günlük/haftalık görünüm ve manuel bloklama ekle.
+- [x] İşletme profili, iletişim ve adres yönetimini ekle.
+- [x] Şube ve birden fazla saha tanımlamayı ekle.
+- [x] Saha kapasitesi, özellikleri, fotoğrafları ve açıklamalarını ekle.
+- [x] Haftalık çalışma saatleri ve özel kapalı zamanları yönet.
+- [x] 12:00–ertesi gün 05:00 kuralını sunucu tarafında doğrula.
+- [x] Maç süresi, başlangıç aralığı ve tampon süre ayarlarını ekle.
+- [x] Fiyatları gün/saat/saha bazında tanımla.
+- [x] Admin takviminde günlük/haftalık görünüm ve manuel bloklama ekle.
 
 ## Faz 5 — Rezervasyon ve müsaitlik motoru
-- [ ] Müsaitlik sorgusunu saha, tarih, süre ve fiyatla birlikte sun.
-- [ ] Kullanıcıya yalnızca gerçekten uygun slotları göster.
-- [ ] Slot seçimi sırasında kısa süreli geçici kilit/hold mekanizması kur.
-- [ ] Hold süresini ve süresi dolan kilitlerin temizlenmesini yönet.
-- [ ] Aynı slot için eşzamanlı isteklerde atomik işlem ve DB çakışma koruması uygula.
-- [ ] Rezervasyon durum makinesini uygula: `hold`, `revize/deposit_pending`, `confirmed`, `cancelled`, `expired`, `completed`, `no_show`.
-- [ ] Müşteri rezervasyon oluşturma, görüntüleme ve geçmiş ekranlarını yap.
-- [ ] Müşterinin maçtan en geç bir gün öncesine kadar iptal talebi/iptali yapabilmesini sağla.
-- [ ] Maç günü iptal butonunu gizlemekle yetinme; API tarafında da reddet.
-- [ ] Tüm durum değişikliklerini değiştirilemez denetim geçmişine yaz.
+- [x] Müsaitlik sorgusunu saha, tarih, süre ve fiyatla birlikte sun.
+- [x] Kullanıcıya yalnızca gerçekten uygun slotları göster.
+- [x] Slot seçimi sırasında kısa süreli geçici kilit/hold mekanizması kur.
+- [x] Hold süresini ve süresi dolan kilitlerin temizlenmesini yönet.
+- [x] Aynı slot için eşzamanlı isteklerde atomik işlem ve DB çakışma koruması uygula.
+- [x] Rezervasyon durum makinesini uygula: `hold`, `revize/deposit_pending`, `confirmed`, `cancelled`, `expired`, `completed`, `no_show`.
+- [x] Müşteri rezervasyon oluşturma, görüntüleme ve geçmiş ekranlarını yap.
+- [x] Müşterinin maçtan en geç bir gün öncesine kadar iptal talebi/iptali yapabilmesini sağla.
+- [x] Maç günü iptal butonunu gizlemekle yetinme; API tarafında da reddet.
+- [x] Tüm durum değişikliklerini değiştirilemez denetim geçmişine yaz.
 
 ## Faz 6 — Kapora, ödeme ve otomatik süre yönetimi
-- [ ] İşletme bazlı kapora oranı veya sabit tutar belirle.
-- [ ] Ödeme sağlayıcısı entegrasyonunu resmi API ve hosted checkout/tokenizasyon ile yap.
-- [ ] Kart verisini kendi sunucunda saklama.
-- [ ] Ödeme başlatma, başarılı, başarısız, iptal ve iade akışlarını ekle.
-- [ ] Webhook imzasını doğrula; webhook tekrarlarına karşı idempotent ol.
-- [ ] Ödeme başarılı olmadan rezervasyonu kesinleştirme.
-- [ ] Kapora için son ödeme süresi ve otomatik sona erme işini kuyruğa ekle.
-- [ ] Süresi dolan rezervasyonu atomik biçimde iptal edip slotu serbest bırak.
-- [ ] Ödeme ile rezervasyon durumunun tutarlılığı için reconciliation/uzlaştırma işi kur.
-- [ ] Makbuz/bilgilendirme ve ödeme geçmişi ekranlarını ekle.
+- [x] İşletme bazlı kapora oranı veya sabit tutar belirle.
+- [x] Ödeme sağlayıcısı entegrasyonunu resmi API ve hosted checkout/tokenizasyon ile yap.
+- [x] Kart verisini kendi sunucunda saklama.
+- [x] Ödeme başlatma, başarılı, başarısız, iptal ve iade akışlarını ekle.
+- [x] Webhook imzasını doğrula; webhook tekrarlarına karşı idempotent ol.
+- [x] Ödeme başarılı olmadan rezervasyonu kesinleştirme.
+- [x] Kapora için son ödeme süresi ve otomatik sona erme işini kuyruğa ekle.
+- [x] Süresi dolan rezervasyonu atomik biçimde iptal edip slotu serbest bırak.
+- [x] Ödeme ile rezervasyon durumunun tutarlılığı için reconciliation/uzlaştırma işi kur.
+- [x] Makbuz/bilgilendirme ve ödeme geçmişi ekranlarını ekle.
 
 ## Faz 7 — Revize slot için ek talep / bekleme listesi
-- [ ] Kapora bekleyen slotlara diğer takımların talep bırakmasını sağla.
-- [ ] Bekleme listesini adil ve izlenebilir sırayla yönet.
-- [ ] İlk rezervasyonun ödeme süresi dolunca sıradaki takıma süreli teklif gönder.
-- [ ] Teklif süresince slotu atomik olarak yalnızca ilgili takıma ayır.
-- [ ] Teklif kabul edilmez/ödenmezse sıradaki takıma geç.
-- [ ] Bir slot için aynı takımın yinelenen taleplerini engelle.
-- [ ] Teklif, ret, süre aşımı ve sıra değişikliklerini kaydet.
-- [ ] Kullanıcıya sıradaki durumunu ve teklif son tarihini göster.
+- [x] Kapora bekleyen slotlara diğer takımların talep bırakmasını sağla.
+- [x] Bekleme listesini adil ve izlenebilir sırayla yönet.
+- [x] İlk rezervasyonun ödeme süresi dolunca sıradaki takıma süreli teklif gönder.
+- [x] Teklif süresince slotu atomik olarak yalnızca ilgili takıma ayır.
+- [x] Teklif kabul edilmez/ödenmezse sıradaki takıma geç.
+- [x] Bir slot için aynı takımın yinelenen taleplerini engelle.
+- [x] Teklif, ret, süre aşımı ve sıra değişikliklerini kaydet.
+- [x] Kullanıcıya sıradaki durumunu ve teklif son tarihini göster.
 
 ## Faz 8 — Bildirimler ve iletişim
 - [ ] E-posta ve SMS/WhatsApp sağlayıcısı seçimini yap.
@@ -158,5 +158,12 @@
 - [ ] Tekrarlayan haftalık rezervasyon.
 - [ ] Harita, yol tarifi ve işletme keşif/yorum sistemi.
 - [ ] Çoklu dil ve farklı para birimi (gerekiyorsa).
-- [ ] Mobil uygulama/PWA ve push bildirimleri.
+- [ ] Mobil uygulama/PWA ve push bildirimleri. *(Android APK altyapısı için bkz. Faz 19)*
 - [ ] Muhasebe/ERP entegrasyonları.
+
+## Faz 19 — Android mobil uygulama ve APK dağıtımı
+- [x] `apps/android` Kotlin WebView kabuk uygulamasını, `CookieManager` oturum desteğini ve mobil `viewport` ayarını oluştur.
+- [x] Uygulama içi sunucu adresi ayarı, URL şema güvenliği (`ServerUrlPolicy`) ve Türkçe bağlantı hata ekranını ekle.
+- [x] Yerel APK derleme scriptini (`scripts/build-apk.ps1`, `npm run android:apk`) ve CI APK workflow'unu ekle.
+- [ ] Android `ServerUrlPolicy` unit testlerini ve fiziksel cihaz/emülatör E2E doğrulamasını ekle.
+- [ ] Release keystore imzalama, Play Store (`.aab`) ve FCM push bildirimi/App Links entegrasyonunu tamamla.

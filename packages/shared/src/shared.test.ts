@@ -65,6 +65,9 @@ describe("Güvenlik & Log Maskeleme", () => {
     const sensitive = {
       user: "test",
       password: "secret_password_123",
+      passwordHash: "$argon2id$v=19$...",
+      mfaSecret: "JBSWY3DPEHPK3PXP",
+      otp: "123456",
       creditCard: "1234-5678-9012-3456",
       token: "jwt_token_sample",
       nested: {
@@ -75,6 +78,9 @@ describe("Güvenlik & Log Maskeleme", () => {
 
     const masked = maskSensitiveData(sensitive) as Record<string, unknown>;
     expect(masked["password"]).toBe("***MASKED***");
+    expect(masked["passwordHash"]).toBe("***MASKED***");
+    expect(masked["mfaSecret"]).toBe("***MASKED***");
+    expect(masked["otp"]).toBe("***MASKED***");
     expect(masked["creditCard"]).toBe("***MASKED***");
     expect(masked["token"]).toBe("***MASKED***");
     expect((masked["nested"] as Record<string, unknown>)["cvv"]).toBe("***MASKED***");

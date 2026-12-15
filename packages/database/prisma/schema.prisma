@@ -8,48 +8,806 @@ generator client {
 }
 
 // -----------------------------------------------------------------------------
-// Faz 1 - Temel Sağlık ve Şema İskeleti
+// ENUMS
+// -----------------------------------------------------------------------------
+
+enum DepositType {
+  PERCENTAGE
+  FIXED
+}
+
+enum UserSystemRole {
+  PLATFORM_ADMIN
+  USER
+}
+
+enum TenantRole {
+  OWNER
+  STAFF
+}
+
+enum TokenType {
+  EMAIL_VERIFICATION
+  PHONE_VERIFICATION
+  PASSWORD_RESET
+  MFA_CHALLENGE
+}
+
+enum PitchType {
+  OUTDOOR_SYNTHETIC
+  INDOOR_SYNTHETIC
+  NATURAL_GRASS
+}
+
+enum BookingStatus {
+  HOLD
+  DEPOSIT_PENDING
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+  COMPLETED
+  NO_SHOW
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum WaitlistStatus {
+  WAITING
+  OFFERED
+  ACCEPTED
+  EXPIRED
+  CANCELLED
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REJECTED
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  STATUS_CHANGE
+  MANUAL_OVERRIDE
+  AUTH_REGISTER
+  AUTH_LOGIN_SUCCESS
+  AUTH_LOGIN_FAILED
+  AUTH_LOGOUT
+  AUTH_PASSWORD_RESET_REQUEST
+  AUTH_PASSWORD_RESET_COMPLETE
+  AUTH_VERIFY_CONTACT
+  AUTH_MFA_SETUP
+  AUTH_MFA_ENABLED
+  AUTH_SESSION_REVOKED
+  AUTH_INVITE_CREATED
+  AUTH_INVITE_ACCEPTED
+  AUTH_ACCESS_DENIED
+  AUTH_SUSPICIOUS_ACTIVITY
+  PAYMENT_INITIATED
+  PAYMENT_CONFIRMED
+  PAYMENT_FAILED
+  PAYMENT_REFUNDED
+  PAYMENT_RECONCILED
+  PAYMENT_WEBHOOK_REJECTED
+  WAITLIST_JOINED
+  WAITLIST_CANCELLED
+  WAITLIST_OFFER_CREATED
+  WAITLIST_OFFER_ACCEPTED
+  WAITLIST_OFFER_REJECTED
+  WAITLIST_OFFER_EXPIRED
+  NOTIFICATION_PREFERENCES_UPDATED
+  NOTIFICATION_CONSENT_RECORDED
+  NOTIFICATION_TEMPLATE_UPDATED
+  NOTIFICATION_RETRIED
+  NOTIFICATION_DISPATCH_FAILED
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  WHATSAPP
+  SYSTEM
+}
+
+enum NotificationCategory {
+  TRANSACTIONAL
+  REMINDER
+  MARKETING
+}
+
+enum NotificationOutboxStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+  DEAD_LETTER
+  SUPPRESSED
+}
+
+enum ConsentAction {
+  GRANTED
+  REVOKED
+}
+
+enum NotificationType {
+  AUTH_VERIFICATION
+  AUTH_PASSWORD_RESET
+  AUTH_INVITATION
+  BOOKING_HOLD
+  DEPOSIT_REQUIRED
+  BOOKING_CONFIRMED
+  BOOKING_CANCELLED
+  BOOKING_EXPIRED
+  PAYMENT_FAILED
+  PAYMENT_REFUNDED
+  WAITLIST_JOINED
+  WAITLIST_OFFER
+  WAITLIST_OFFER_EXPIRED
+  WAITLIST_CLOSED
+  REMINDER_24H
+  REMINDER_2H
+}
+
+// -----------------------------------------------------------------------------
+// CORE & MULTI-TENANCY
 // -----------------------------------------------------------------------------
 
 model Tenant {
-  id        String   @id @default(uuid())
-  name      String
-  slug      String   @unique
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                          String      @id @default(uuid())
+  name                        String
+  slug                        String      @unique
+  description                 String?
+  contactEmail                String?
+  contactPhone                String?
+  city                        String?
+  district                    String?
+  address                     String?
+  logoUrl                     String?
+  isActive                    Boolean     @default(true)
+  depositType                 DepositType @default(PERCENTAGE)
+  depositValue                Int         @default(30) // %30 or kurus amount
+  depositTimeLimitMinutes     Int         @default(15)
+  holdTimeLimitMinutes        Int         @default(5)
+  offerTimeLimitMinutes       Int         @default(10)
+  defaultSlotDurationMinutes  Int         @default(60)
+  defaultStartIntervalMinutes Int         @default(60)
+  defaultBufferMinutes        Int         @default(0)
+  timezone                    String      @default("Europe/Istanbul")
+  createdAt                   DateTime    @default(now())
+  updatedAt                   DateTime    @updatedAt
 
-  branches  Branch[]
+  branches        Branch[]
+  pitches         Pitch[]
+  memberships     Membership[]
+  openingHours    OpeningHours[]
+  blackouts       Blackout[]
+  priceRules      PriceRule[]
+  bookings        Booking[]
+  bookingEvents   BookingEvent[]
+  deposits        Deposit[]
+  paymentAttempts PaymentAttempt[]
+  paymentWebhookEvents PaymentWebhookEvent[]
+  waitlistEntries       WaitlistEntry[]
+  offers                Offer[]
+  notifications         Notification[]
+  notificationOutbox    NotificationOutbox[]
+  notificationTemplates NotificationTemplate[]
+  auditLogs             AuditLog[]
+  invitations           Invitation[]
 
   @@map("tenants")
 }
 
-model Branch {
-  id        String   @id @default(uuid())
-  tenantId  String
-  name      String
-  city      String
-  district  String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+model User {
+  id                  String         @id @default(uuid())
+  email               String         @unique
+  phone               String         @unique
+  fullName            String
+  passwordHash        String
+  systemRole          UserSystemRole @default(USER)
+  isActive            Boolean        @default(true)
+  isEmailVerified     Boolean        @default(false)
+  isPhoneVerified     Boolean        @default(false)
+  mfaEnabled          Boolean        @default(false)
+  mfaSecret           String?
+  failedLoginAttempts Int            @default(0)
+  lockedUntil         DateTime?
+  kvkkAcceptedAt      DateTime?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
 
-  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  pitches   Pitch[]
+  memberships        Membership[]
+  bookings           Booking[]
+  waitlistEntries         WaitlistEntry[]
+  offers                  Offer[]
+  notifications           Notification[]
+  notificationOutbox      NotificationOutbox[]
+  notificationPreference  UserNotificationPreference?
+  communicationConsents   CommunicationConsentRecord[]
+  auditLogs               AuditLog[]
+  sessions                Session[]
+  verificationTokens      VerificationToken[]
+  invitationsCreated      Invitation[]                 @relation("InvitedBy")
+
+  @@map("users")
+}
+
+model Membership {
+  id        String     @id @default(uuid())
+  tenantId  String
+  userId    String
+  role      TenantRole @default(STAFF)
+  isActive  Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId])
+  @@index([tenantId])
+  @@index([userId])
+  @@map("memberships")
+}
+
+model Branch {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  description String?
+  city        String
+  district    String
+  address     String?
+  phone       String?
+  email       String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pitches Pitch[]
 
   @@index([tenantId])
   @@map("branches")
 }
 
 model Pitch {
-  id        String   @id @default(uuid())
-  branchId  String
-  name      String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String    @id @default(uuid())
+  tenantId    String
+  branchId    String
+  name        String
+  description String?
+  dimensions  String?
+  pitchType   PitchType @default(OUTDOOR_SYNTHETIC)
+  capacity    Int       @default(14)
+  hasLighting Boolean   @default(true)
+  features    String[]  @default([])
+  photoUrls   String[]  @default([])
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
-  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch          Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  openingHours    OpeningHours[]
+  blackouts       Blackout[]
+  priceRules      PriceRule[]
+  bookings        Booking[]
+  waitlistEntries WaitlistEntry[]
+  offers          Offer[]
 
+  @@index([tenantId])
   @@index([branchId])
   @@map("pitches")
 }
 
+// -----------------------------------------------------------------------------
+// CALENDAR & PRICING
+// -----------------------------------------------------------------------------
+
+model OpeningHours {
+  id                    String   @id @default(uuid())
+  tenantId              String
+  pitchId               String?
+  dayOfWeek             Int // 0=Sunday, 1=Monday, ..., 6=Saturday
+  openTime              String   @default("12:00") // 12:00
+  closeTime             String   @default("05:00") // 05:00 next day
+  slotDurationMinutes   Int      @default(60)
+  startIntervalMinutes  Int      @default(60)
+  bufferDurationMinutes Int      @default(0)
+  isClosed              Boolean  @default(false)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pitch  Pitch? @relation(fields: [pitchId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, dayOfWeek])
+  @@index([pitchId])
+  @@map("opening_hours")
+}
+
+model Blackout {
+  id            String   @id @default(uuid())
+  tenantId      String
+  pitchId       String?
+  startDateTime DateTime // UTC
+  endDateTime   DateTime // UTC
+  reason        String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pitch  Pitch? @relation(fields: [pitchId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, startDateTime, endDateTime])
+  @@index([pitchId])
+  @@map("blackouts")
+}
+
+model PriceRule {
+  id           String   @id @default(uuid())
+  tenantId     String
+  pitchId      String?
+  dayOfWeek    Int? // null = all days
+  startHour    Int      @default(12)
+  endHour      Int      @default(5)
+  priceInCents Int // Integer in cents (e.g. 180000 = 1800 TL)
+  isNightTariff Boolean @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pitch  Pitch? @relation(fields: [pitchId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([pitchId])
+  @@map("price_rules")
+}
+
+// -----------------------------------------------------------------------------
+// BOOKING & STATE MACHINE
+// -----------------------------------------------------------------------------
+
+model Booking {
+  id                  String        @id @default(uuid())
+  tenantId            String
+  pitchId             String
+  userId              String
+  businessDate        String // Operational date "YYYY-MM-DD" (Europe/Istanbul)
+  startTime           DateTime // UTC
+  endTime             DateTime // UTC
+  status              BookingStatus @default(HOLD)
+  totalPriceInCents   Int
+  depositPriceInCents Int
+  notes               String?
+  cancellationReason  String?
+  cancelledAt         DateTime?
+  holdExpiresAt       DateTime?
+  depositExpiresAt    DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pitch           Pitch            @relation(fields: [pitchId], references: [id], onDelete: Cascade)
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  events          BookingEvent[]
+  deposit         Deposit?
+  paymentAttempts PaymentAttempt[]
+  waitlistEntries WaitlistEntry[]
+  offer           Offer?           @relation("OfferHoldBooking")
+
+  @@index([tenantId, pitchId, startTime])
+  @@index([tenantId, status])
+  @@index([tenantId, businessDate])
+  @@index([userId])
+  @@index([pitchId, startTime, endTime])
+  @@index([status, holdExpiresAt])
+  @@index([status, depositExpiresAt])
+  @@map("bookings")
+}
+
+model BookingEvent {
+  id         String        @id @default(uuid())
+  tenantId   String
+  bookingId  String
+  actorId    String?
+  fromStatus BookingStatus
+  toStatus   BookingStatus
+  reason     String
+  metadata   String? // JSON metadata string
+  createdAt  DateTime      @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, bookingId])
+  @@index([createdAt])
+  @@map("booking_events")
+}
+
+// -----------------------------------------------------------------------------
+// PAYMENTS & DEPOSITS
+// -----------------------------------------------------------------------------
+
+model Deposit {
+  id                  String        @id @default(uuid())
+  tenantId            String
+  bookingId           String        @unique
+  amountInCents       Int
+  status              PaymentStatus @default(PENDING)
+  expiresAt           DateTime
+  paidAt              DateTime?
+  receiptNumber       String?       @unique
+  refundedAt          DateTime?
+  refundAmountInCents Int           @default(0)
+  refundReason        String?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  booking         Booking          @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  paymentAttempts PaymentAttempt[]
+
+  @@index([tenantId])
+  @@index([status, expiresAt])
+  @@map("deposits")
+}
+
+model PaymentAttempt {
+  id             String        @id @default(uuid())
+  tenantId       String
+  bookingId      String
+  depositId      String?
+  idempotencyKey String        @unique
+  provider       String        @default("mock") // mock | iyzico | paytr
+  providerTxId   String?
+  checkoutUrl    String?
+  webhookEventId String?
+  amountInCents  Int
+  status         PaymentStatus @default(PENDING)
+  errorMessage   String?
+  rawPayload     String?
+  reconciledAt   DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  booking Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  deposit Deposit? @relation(fields: [depositId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([bookingId])
+  @@index([provider, providerTxId])
+  @@map("payment_attempts")
+}
+
+model PaymentWebhookEvent {
+  id                String   @id @default(uuid())
+  tenantId          String?
+  provider          String
+  eventId           String
+  eventType         String
+  providerTxId      String?
+  attemptId         String?
+  signatureVerified Boolean  @default(false)
+  payloadHash       String
+  processedAt       DateTime @default(now())
+  createdAt         DateTime @default(now())
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, eventId])
+  @@index([tenantId, createdAt])
+  @@index([provider, providerTxId])
+  @@map("payment_webhook_events")
+}
+
+// -----------------------------------------------------------------------------
+// WAITLIST & OFFERS
+// -----------------------------------------------------------------------------
+
+model WaitlistEntry {
+  id            String         @id @default(uuid())
+  tenantId      String
+  pitchId       String
+  userId        String
+  bookingId     String?
+  businessDate  String
+  startTime     DateTime // UTC
+  endTime       DateTime // UTC
+  queuePosition Int
+  status        WaitlistStatus @default(WAITING)
+  statusReason  String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pitch   Pitch    @relation(fields: [pitchId], references: [id], onDelete: Cascade)
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  booking Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  offers  Offer[]
+
+  @@unique([tenantId, pitchId, startTime, endTime, queuePosition])
+  @@index([tenantId, pitchId, startTime])
+  @@index([tenantId, status, startTime])
+  @@index([userId])
+  @@map("waitlist_entries")
+}
+
+model Offer {
+  id              String      @id @default(uuid())
+  tenantId        String
+  waitlistEntryId String
+  pitchId         String
+  userId          String
+  bookingId       String?     @unique
+  startTime       DateTime // UTC
+  endTime         DateTime // UTC
+  expiresAt       DateTime // UTC
+  status          OfferStatus @default(PENDING)
+  respondedAt     DateTime?
+  rejectionReason String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  waitlistEntry WaitlistEntry @relation(fields: [waitlistEntryId], references: [id], onDelete: Cascade)
+  pitch         Pitch         @relation(fields: [pitchId], references: [id], onDelete: Cascade)
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  booking       Booking?      @relation("OfferHoldBooking", fields: [bookingId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([userId, status])
+  @@index([expiresAt, status])
+  @@map("offers")
+}
+
+// -----------------------------------------------------------------------------
+// NOTIFICATIONS & AUDIT LOGS
+// -----------------------------------------------------------------------------
+
+model Notification {
+  id              String              @id @default(uuid())
+  tenantId        String?
+  userId          String
+  channel         NotificationChannel
+  type            NotificationType
+  title           String
+  content         String
+  templateKey     String?
+  templateVersion Int?
+  entityType      String?
+  entityId        String?
+  dedupeKey       String?             @unique
+  isRead          Boolean             @default(false)
+  sentAt          DateTime?
+  createdAt       DateTime            @default(now())
+
+  tenant        Tenant?              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  outboxEntries NotificationOutbox[]
+
+  @@index([tenantId, userId])
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+model NotificationOutbox {
+  id                 String                   @id @default(uuid())
+  tenantId           String?
+  userId             String?
+  notificationId     String?
+  channel            NotificationChannel
+  type               NotificationType
+  category           NotificationCategory     @default(TRANSACTIONAL)
+  recipient          String
+  subject            String?
+  body               String
+  templateKey        String
+  templateVersion    Int                      @default(1)
+  providerTemplateId String?
+  payloadJson        String?
+  entityType         String?
+  entityId           String?
+  dedupeKey          String                   @unique
+  status             NotificationOutboxStatus @default(PENDING)
+  provider           String?
+  providerMessageId  String?
+  attemptCount       Int                      @default(0)
+  maxAttempts        Int                      @default(5)
+  nextAttemptAt      DateTime                 @default(now())
+  lockedAt           DateTime?
+  lastErrorCode      String?
+  lastErrorMessage   String?
+  sentAt             DateTime?
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+
+  tenant           Tenant?                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user             User?                         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notification     Notification?                 @relation(fields: [notificationId], references: [id], onDelete: SetNull)
+  deliveryAttempts NotificationDeliveryAttempt[]
+
+  @@index([status, nextAttemptAt])
+  @@index([tenantId, createdAt])
+  @@index([userId, createdAt])
+  @@index([entityType, entityId])
+  @@map("notification_outbox")
+}
+
+model NotificationDeliveryAttempt {
+  id                String   @id @default(uuid())
+  outboxId          String
+  attemptNumber     Int
+  provider          String
+  status            String // SENT | FAILED | SUPPRESSED
+  providerMessageId String?
+  errorCode         String?
+  errorMessage      String?
+  isRetryable       Boolean  @default(true)
+  durationMs        Int      @default(0)
+  attemptedAt       DateTime @default(now())
+
+  outbox NotificationOutbox @relation(fields: [outboxId], references: [id], onDelete: Cascade)
+
+  @@index([outboxId, attemptNumber])
+  @@map("notification_delivery_attempts")
+}
+
+model NotificationTemplate {
+  id                 String              @id @default(uuid())
+  tenantId           String?
+  type               NotificationType
+  channel            NotificationChannel
+  version            Int                 @default(1)
+  locale             String              @default("tr-TR")
+  subjectTemplate    String?
+  bodyTemplate       String
+  providerTemplateId String?
+  isApproved         Boolean             @default(true)
+  isActive           Boolean             @default(true)
+  createdById        String?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, type, channel, version])
+  @@index([tenantId, type, channel, isActive])
+  @@map("notification_templates")
+}
+
+model UserNotificationPreference {
+  id                    String   @id @default(uuid())
+  userId                String   @unique
+  emailTransactional    Boolean  @default(true)
+  smsTransactional      Boolean  @default(true)
+  whatsappTransactional Boolean  @default(false)
+  emailReminders        Boolean  @default(true)
+  smsReminders          Boolean  @default(true)
+  whatsappReminders     Boolean  @default(false)
+  emailMarketing        Boolean  @default(false)
+  smsMarketing          Boolean  @default(false)
+  whatsappMarketing     Boolean  @default(false)
+  reminder24hEnabled    Boolean  @default(true)
+  reminder2hEnabled     Boolean  @default(true)
+  quietHoursStart       String?
+  quietHoursEnd         String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_notification_preferences")
+}
+
+model CommunicationConsentRecord {
+  id            String               @id @default(uuid())
+  userId        String
+  channel       NotificationChannel
+  category      NotificationCategory
+  action        ConsentAction
+  policyVersion String
+  source        String
+  ipAddress     String?
+  userAgent     String?
+  recordedAt    DateTime             @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, channel, category, recordedAt])
+  @@map("communication_consent_records")
+}
+
+model AuditLog {
+  id         String      @id @default(uuid())
+  tenantId   String?
+  actorId    String?
+  action     AuditAction
+  entityType String
+  entityId   String
+  reason     String?
+  details    String?
+  ipAddress  String?
+  createdAt  DateTime    @default(now())
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  actor  User?   @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@index([actorId])
+  @@map("audit_logs")
+}
+
+// -----------------------------------------------------------------------------
+// AUTHENTICATION, SESSIONS, TOKENS & INVITATIONS (FAZ 3)
+// -----------------------------------------------------------------------------
+
+model Session {
+  id                  String    @id @default(uuid())
+  userId              String
+  tokenHash           String    @unique
+  ipAddress           String?
+  userAgent           String?
+  deviceName          String?
+  mfaVerified         Boolean   @default(false)
+  lastAuthenticatedAt DateTime  @default(now())
+  lastActiveAt        DateTime  @default(now())
+  expiresAt           DateTime
+  revokedAt           DateTime?
+  revokeReason        String?
+  createdAt           DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model VerificationToken {
+  id        String    @id @default(uuid())
+  userId    String
+  type      TokenType
+  tokenHash String    @unique
+  target    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@index([expiresAt])
+  @@map("verification_tokens")
+}
+
+model Invitation {
+  id          String     @id @default(uuid())
+  tenantId    String
+  email       String
+  phone       String?
+  role        TenantRole @default(STAFF)
+  tokenHash   String     @unique
+  invitedById String
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime   @default(now())
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invitedBy User   @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, email])
+  @@index([expiresAt])
+  @@map("invitations")
+}

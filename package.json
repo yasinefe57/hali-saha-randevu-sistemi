@@ -15,7 +15,8 @@
     "format": "prettier --check \"**/*.{ts,tsx,js,json,md}\"",
     "format:fix": "prettier --write \"**/*.{ts,tsx,js,json,md}\"",
     "docker:up": "docker compose up -d",
-    "docker:down": "docker compose down"
+    "docker:down": "docker compose down",
+    "android:apk": "powershell -ExecutionPolicy Bypass -File scripts/build-apk.ps1"
   },
   "devDependencies": {
     "prettier": "^3.3.3",

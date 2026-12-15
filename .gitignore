@@ -42,3 +42,13 @@ Thumbs.db
 # Docker volumes
 .docker-data/
 
+# Android / Gradle
+apps/android/.gradle/
+apps/android/**/build/
+apps/android/local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+!apps/android/gradle/wrapper/gradle-wrapper.jar
+

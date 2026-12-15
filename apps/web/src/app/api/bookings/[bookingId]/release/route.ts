@@ -1,0 +1,24 @@
+import { NextResponse } from "next/server";
+import { assertSameOrigin, extractRequestMeta, getActorFromRequest } from "@/lib/auth";
+import { handleVenueApiError } from "@/lib/venue";
+import { getBookingService } from "@/lib/booking";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ bookingId: string }> }
+) {
+  try {
+    assertSameOrigin(request);
+    const { bookingId } = await context.params;
+    const actor = await getActorFromRequest(request);
+    const { ipAddress } = extractRequestMeta(request);
+
+    const booking = await getBookingService().releaseCustomerHold(actor, bookingId, ipAddress);
+    return NextResponse.json({ data: { booking } });
+  } catch (error) {
+    return handleVenueApiError(error);
+  }
+}
+

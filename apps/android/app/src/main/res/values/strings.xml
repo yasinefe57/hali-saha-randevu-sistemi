@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Halı Saha Randevu</string>
+    <string name="menu_home">Ana Sayfa</string>
+    <string name="menu_refresh">Yenile</string>
+    <string name="menu_server_url">Sunucu Adresi</string>
+    <string name="error_title">Sunucuya Bağlanılamadı</string>
+    <string name="error_subtitle">Halı Saha sunucusunun çalıştığından ve telefonunuzun aynı ağda/internete bağlı olduğundan emin olun.</string>
+    <string name="btn_retry">Tekrar Dene</string>
+    <string name="btn_change_server">Sunucu Adresini Değiştir</string>
+    <string name="dialog_server_title">Sunucu Adresi Ayarı</string>
+    <string name="dialog_server_hint">Örn: http://192.168.1.50:3000 veya https://app.ornek.com</string>
+    <string name="dialog_server_help">• Android Emülatör için: http://10.0.2.2:3000\n• Fiziksel telefon (aynı Wi-Fi): http://BILGISAYAR_IP:3000\n• Canlı ortam: https://alan-adiniz.com</string>
+    <string name="dialog_save">Kaydet ve Bağlan</string>
+    <string name="dialog_reset_default">Varsayılana Dön</string>
+    <string name="dialog_cancel">İptal</string>
+    <string name="invalid_url_message">Lütfen geçerli bir http:// veya https:// adresi girin.</string>
+    <string name="https_required_release">Yayın sürümünde yalnızca https:// (veya localhost) adreslerine izin verilir.</string>
+    <string name="external_app_not_found">Bu bağlantıyı açabilecek bir uygulama bulunamadı.</string>
+</resources>
