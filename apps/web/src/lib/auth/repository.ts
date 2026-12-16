@@ -153,7 +153,15 @@ export interface AuthRepository {
   ): Promise<UserWithMemberships>;
 
   findTenantById(tenantId: string): Promise<TenantSummary | null>;
+  findTenantBySlug(slug: string): Promise<TenantSummary | null>;
   listTenants(): Promise<TenantSummary[]>;
+  createTenant(input: { name: string; slug: string; isActive: boolean }): Promise<TenantSummary>;
+  updateTenantStatus(tenantId: string, isActive: boolean): Promise<TenantSummary>;
+  listUsers(): Promise<UserWithMemberships[]>;
+  updateUserAdminFields(
+    userId: string,
+    data: { isActive?: boolean | undefined; systemRole?: UserSystemRole | undefined },
+  ): Promise<UserWithMemberships>;
   upsertMembership(input: {
     tenantId: string;
     userId: string;
@@ -321,10 +329,69 @@ export class PrismaAuthRepository implements AuthRepository {
     });
   }
 
+  async findTenantBySlug(slug: string): Promise<TenantSummary | null> {
+    return this.db.tenant.findUnique({
+      where: { slug },
+      select: { id: true, name: true, slug: true, isActive: true, createdAt: true },
+    });
+  }
+
   async listTenants(): Promise<TenantSummary[]> {
     return this.db.tenant.findMany({
       select: { id: true, name: true, slug: true, isActive: true, createdAt: true },
       orderBy: { createdAt: "desc" },
+    });
+  }
+
+  async createTenant(input: {
+    name: string;
+    slug: string;
+    isActive: boolean;
+  }): Promise<TenantSummary> {
+    return this.db.tenant.create({
+      data: {
+        name: input.name,
+        slug: input.slug,
+        isActive: input.isActive,
+      },
+      select: { id: true, name: true, slug: true, isActive: true, createdAt: true },
+    });
+  }
+
+  async updateTenantStatus(tenantId: string, isActive: boolean): Promise<TenantSummary> {
+    return this.db.tenant.update({
+      where: { id: tenantId },
+      data: { isActive },
+      select: { id: true, name: true, slug: true, isActive: true, createdAt: true },
+    });
+  }
+
+  async listUsers(): Promise<UserWithMemberships[]> {
+    return this.db.user.findMany({
+      include: {
+        memberships: {
+          include: { tenant: { select: { slug: true, isActive: true } } },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+  }
+
+  async updateUserAdminFields(
+    userId: string,
+    data: { isActive?: boolean | undefined; systemRole?: UserSystemRole | undefined },
+  ): Promise<UserWithMemberships> {
+    return this.db.user.update({
+      where: { id: userId },
+      data: {
+        ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
+        ...(data.systemRole !== undefined ? { systemRole: data.systemRole } : {}),
+      },
+      include: {
+        memberships: {
+          include: { tenant: { select: { slug: true, isActive: true } } },
+        },
+      },
     });
   }
 
@@ -745,8 +812,65 @@ export class InMemoryAuthRepository implements AuthRepository {
     return this.tenants.get(tenantId) ?? null;
   }
 
+  async findTenantBySlug(slug: string): Promise<TenantSummary | null> {
+    for (const tenant of this.tenants.values()) {
+      if (tenant.slug === slug) return tenant;
+    }
+    return null;
+  }
+
   async listTenants(): Promise<TenantSummary[]> {
     return Array.from(this.tenants.values());
+  }
+
+  async createTenant(input: {
+    name: string;
+    slug: string;
+    isActive: boolean;
+  }): Promise<TenantSummary> {
+    const tenant: TenantSummary = {
+      id: crypto.randomUUID(),
+      name: input.name,
+      slug: input.slug,
+      isActive: input.isActive,
+      createdAt: new Date(),
+    };
+    this.tenants.set(tenant.id, tenant);
+    return tenant;
+  }
+
+  async updateTenantStatus(tenantId: string, isActive: boolean): Promise<TenantSummary> {
+    const existing = this.tenants.get(tenantId);
+    if (!existing) throw new Error("İşletme bulunamadı.");
+    const updated: TenantSummary = { ...existing, isActive };
+    this.tenants.set(tenantId, updated);
+    return updated;
+  }
+
+  async listUsers(): Promise<UserWithMemberships[]> {
+    return Array.from(this.users.values()).map((u) => ({
+      ...u,
+      memberships: [],
+    }));
+  }
+
+  async updateUserAdminFields(
+    userId: string,
+    data: { isActive?: boolean | undefined; systemRole?: UserSystemRole | undefined },
+  ): Promise<UserWithMemberships> {
+    const existing = this.users.get(userId);
+    if (!existing) throw new Error("Kullanıcı bulunamadı.");
+    const updated = {
+      ...existing,
+      ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
+      ...(data.systemRole !== undefined ? { systemRole: data.systemRole } : {}),
+      updatedAt: new Date(),
+    };
+    this.users.set(userId, updated);
+    return {
+      ...updated,
+      memberships: [],
+    };
   }
 
   async upsertMembership(input: {

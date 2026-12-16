@@ -4,6 +4,7 @@ import {
   getActorFromRequest,
   handleAuthApiError,
 } from "@/lib/auth";
+import { createPlatformTenant } from "@/lib/admin/platform-service";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,27 @@ export async function GET(request: Request) {
         })),
       },
     });
+  } catch (error) {
+    return handleAuthApiError(error);
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const actor = await getActorFromRequest(request);
+    const body = (await request.json()) as {
+      name?: string;
+      slug?: string;
+      reason?: string;
+    };
+
+    const tenant = await createPlatformTenant(actor, {
+      name: body.name ?? "",
+      slug: body.slug ?? "",
+      reason: body.reason,
+    });
+
+    return NextResponse.json({ data: { tenant } }, { status: 201 });
   } catch (error) {
     return handleAuthApiError(error);
   }
