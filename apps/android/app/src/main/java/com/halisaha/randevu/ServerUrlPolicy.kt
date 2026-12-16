@@ -1,6 +1,7 @@
 package com.halisaha.randevu
 
 import android.net.Uri
+import java.net.URI
 import java.util.Locale
 
 sealed class ServerUrlValidationResult {
@@ -19,7 +20,7 @@ object ServerUrlPolicy {
         }
 
         val uri = try {
-            Uri.parse(trimmed)
+            URI(trimmed)
         } catch (_: Exception) {
             return ServerUrlValidationResult.Invalid(R.string.invalid_url_message)
         }
@@ -43,17 +44,76 @@ object ServerUrlPolicy {
     }
 
     fun isExternalIntentUri(uri: Uri): Boolean {
-        val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
+        return isExternalIntentUrl(uri.toString())
+    }
+
+    fun isExternalIntentUrl(rawUrl: String): Boolean {
+        val scheme = rawUrl.substringBefore(':', "").lowercase(Locale.ROOT)
         return scheme in EXTERNAL_SCHEMES || scheme == "intent"
     }
 
     fun isAllowedWebNavigation(uri: Uri, allowCleartext: Boolean): Boolean {
+        return isAllowedWebNavigation(uri.toString(), allowCleartext)
+    }
+
+    fun isAllowedWebNavigation(rawUrl: String, allowCleartext: Boolean): Boolean {
+        val uri = try {
+            URI(rawUrl)
+        } catch (_: Exception) {
+            return false
+        }
         val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
         val host = uri.host?.lowercase(Locale.ROOT) ?: return false
         return when (scheme) {
             "https" -> true
             "http" -> allowCleartext || host in LOCAL_HOSTS
             else -> false
+        }
+    }
+
+    fun resolveDeepLinkUrl(
+        deepLinkUri: Uri,
+        baseServerUrl: String,
+        allowCleartext: Boolean
+    ): String? {
+        return resolveDeepLinkUrl(deepLinkUri.toString(), baseServerUrl, allowCleartext)
+    }
+
+    fun resolveDeepLinkUrl(
+        rawDeepLink: String,
+        baseServerUrl: String,
+        allowCleartext: Boolean
+    ): String? {
+        val uri = try {
+            URI(rawDeepLink)
+        } catch (_: Exception) {
+            return null
+        }
+        val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
+        return when (scheme) {
+            "https", "http" -> {
+                if (isAllowedWebNavigation(rawDeepLink, allowCleartext)) {
+                    rawDeepLink
+                } else {
+                    null
+                }
+            }
+            "halisaha" -> {
+                val base = baseServerUrl.trimEnd('/')
+                val hostPart = uri.host?.takeIf { it.isNotBlank() }
+                val pathPart = uri.rawPath?.takeIf { it.isNotBlank() } ?: ""
+                val queryPart = uri.rawQuery?.let { "?$it" } ?: ""
+                val relativePath = buildString {
+                    if (hostPart != null) {
+                        append("/")
+                        append(hostPart)
+                    }
+                    append(pathPart)
+                    append(queryPart)
+                }.ifEmpty { "/" }
+                "$base$relativePath"
+            }
+            else -> null
         }
     }
 }

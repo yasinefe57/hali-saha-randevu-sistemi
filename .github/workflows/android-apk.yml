@@ -17,6 +17,14 @@ on:
         description: "Varsayılan web sunucu adresi (opsiyonel)"
         required: false
         default: "http://10.0.2.2:3000"
+      build_type:
+        description: "Derleme tipi (debug veya release)"
+        required: false
+        default: "debug"
+        type: choice
+        options:
+          - debug
+          - release
 
 jobs:
   build-apk:
@@ -41,12 +49,43 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Run JVM Unit Tests
+        working-directory: apps/android
+        run: gradle testDebugUnitTest --no-daemon
+
       - name: Assemble Debug APK
+        if: ${{ github.event.inputs.build_type != 'release' }}
         working-directory: apps/android
         run: gradle assembleDebug --no-daemon -PappUrl="${{ github.event.inputs.app_url || 'http://10.0.2.2:3000' }}"
 
       - name: Upload Debug APK Artifact
+        if: ${{ github.event.inputs.build_type != 'release' }}
         uses: actions/upload-artifact@v4
         with:
           name: halisaha-randevu-debug-apk
           path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Decode Release Keystore
+        if: ${{ github.event.inputs.build_type == 'release' && secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        shell: bash
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > apps/android/release-keystore.jks
+
+      - name: Build Release APK and AAB
+        if: ${{ github.event.inputs.build_type == 'release' }}
+        working-directory: apps/android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/apps/android/release-keystore.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle assembleRelease bundleRelease --no-daemon -PappUrl="${{ github.event.inputs.app_url || 'https://randevu.halisaha.com' }}"
+
+      - name: Upload Release Artifacts
+        if: ${{ github.event.inputs.build_type == 'release' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: halisaha-randevu-release
+          path: |
+            apps/android/app/build/outputs/apk/release/*.apk
+            apps/android/app/build/outputs/bundle/release/*.aab

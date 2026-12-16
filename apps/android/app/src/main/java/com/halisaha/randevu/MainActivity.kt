@@ -77,8 +77,19 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
         } else {
-            loadBaseUrl()
+            val deepLinkUrl = resolveDeepLinkFromIntent(intent)
+            if (deepLinkUrl != null) {
+                loadTargetUrl(deepLinkUrl)
+            } else {
+                loadBaseUrl()
+            }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        resolveDeepLinkFromIntent(intent)?.let { loadTargetUrl(it) }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -240,9 +251,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadBaseUrl() {
+        loadTargetUrl(getServerUrl())
+    }
+
+    private fun loadTargetUrl(url: String) {
         hasMainFrameError = false
         hideError()
-        webView.loadUrl(getServerUrl())
+        webView.loadUrl(url)
+    }
+
+    private fun resolveDeepLinkFromIntent(intent: Intent?): String? {
+        val data = intent?.data ?: return null
+        return ServerUrlPolicy.resolveDeepLinkUrl(
+            deepLinkUri = data,
+            baseServerUrl = getServerUrl(),
+            allowCleartext = BuildConfig.DEBUG
+        )
     }
 
     private fun showError(failedUrl: String, reason: String) {
