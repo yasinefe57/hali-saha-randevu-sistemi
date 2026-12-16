@@ -89,9 +89,9 @@ export function sanitizeReviewText(input: string, maxLength = 1000): string {
 export function maskAuthorName(fullName: string): string {
   const parts = fullName.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'Kullanıcı';
-  if (parts.length === 1) return `${parts[0][0]}***`;
-  const first = parts[0];
-  const lastInitial = parts[parts.length - 1][0];
+  if (parts.length === 1) return `${parts[0]![0]}***`;
+  const first = parts[0]!;
+  const lastInitial = parts[parts.length - 1]![0];
   return `${first} ${lastInitial}.`;
 }
 

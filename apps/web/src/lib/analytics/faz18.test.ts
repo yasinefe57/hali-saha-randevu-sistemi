@@ -171,7 +171,7 @@ describe('Faz 18 — Yorum, Puanlama, Analitik ve Dinamik Fiyat Önerileri', () 
     expect(summaryT1.completedSlots).toBe(1);
     expect(summaryT1.noShowSlots).toBe(1);
     expect(summaryT1.grossRevenueInCents).toBe(150000);
-    expect(summaryT1.topRevenueHours[0].operationalHour).toBe(1);
+    expect(summaryT1.topRevenueHours[0]?.operationalHour).toBe(1);
 
     const summaryT2 = service.getTenantAnalyticsSummary(ownerT2, { businessDate: '2026-11-10' });
     expect(summaryT2.totalSlots).toBe(0);
@@ -236,7 +236,7 @@ describe('Faz 18 — Yorum, Puanlama, Analitik ve Dinamik Fiyat Önerileri', () 
     expect(result.appliedPriceRule?.priceInCents).toBe(110000);
     expect(store.priceRules.size).toBe(1);
     expect(store.auditLogs).toHaveLength(1);
-    expect(store.auditLogs[0].action).toBe('PRICE_SUGGESTION_APPROVED');
+    expect(store.auditLogs[0]?.action).toBe('PRICE_SUGGESTION_APPROVED');
   });
 
   it('5. BullMQ worker ve Redis cache entegrasyonu çalışmalıdır', async () => {
