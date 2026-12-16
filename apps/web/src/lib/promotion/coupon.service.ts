@@ -78,11 +78,11 @@ export async function createCampaign(prisma: PrismaClient, input: CreateCampaign
     await tx.auditLog.create({
       data: {
         tenantId: input.tenantId,
-        userId: input.actorUserId,
+        actorId: input.actorUserId,
         action: AuditAction.CAMPAIGN_CREATED,
         entityType: 'Campaign',
         entityId: campaign.id,
-        newValues: { name: campaign.name, discountType: campaign.discountType, discountValue: campaign.discountValue },
+        details: JSON.stringify({ name: campaign.name, discountType: campaign.discountType, discountValue: campaign.discountValue }),
       },
     });
 
@@ -151,11 +151,11 @@ export async function createCoupon(prisma: PrismaClient, input: CreateCouponInpu
     await tx.auditLog.create({
       data: {
         tenantId: input.tenantId,
-        userId: input.actorUserId,
+        actorId: input.actorUserId,
         action: AuditAction.COUPON_CREATED,
         entityType: 'Coupon',
         entityId: coupon.id,
-        newValues: { code: coupon.code, discountType: coupon.discountType, discountValue: coupon.discountValue },
+        details: JSON.stringify({ code: coupon.code, discountType: coupon.discountType, discountValue: coupon.discountValue }),
       },
     });
 
@@ -184,12 +184,11 @@ export async function toggleCouponActive(
     await tx.auditLog.create({
       data: {
         tenantId,
-        userId: actorUserId,
+        actorId: actorUserId,
         action: AuditAction.COUPON_UPDATED,
         entityType: 'Coupon',
         entityId: couponId,
-        oldValues: { isActive: existing.isActive },
-        newValues: { isActive },
+        details: JSON.stringify({ oldIsActive: existing.isActive, isActive }),
       },
     });
     return updated;

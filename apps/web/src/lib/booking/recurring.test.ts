@@ -149,7 +149,7 @@ describe('Faz 16 — Haftalık Tekrarlayan Rezervasyon (BookingSeries)', () => {
       service.cancelOccurrence({
         tenantId: tenantA,
         seriesId: result.series.id,
-        bookingId: result.createdBookings[0].id,
+        bookingId: result.createdBookings[0]!.id,
         currentBusinessDate: '2026-12-16',
         reason: 'Vazgeçtim',
         actor: actorA,
@@ -160,7 +160,7 @@ describe('Faz 16 — Haftalık Tekrarlayan Rezervasyon (BookingSeries)', () => {
     const cancelled2 = service.cancelOccurrence({
       tenantId: tenantA,
       seriesId: result.series.id,
-      bookingId: result.createdBookings[1].id,
+      bookingId: result.createdBookings[1]!.id,
       currentBusinessDate: '2026-12-16',
       reason: 'Oyuncu eksik',
       actor: actorA,
@@ -179,7 +179,7 @@ describe('Faz 16 — Haftalık Tekrarlayan Rezervasyon (BookingSeries)', () => {
     });
     expect(remaining.cancelledBookings).toHaveLength(2);
     expect(remaining.skippedMatchDay).toHaveLength(1);
-    expect(remaining.skippedMatchDay[0].businessDate).toBe('2026-12-16');
+    expect(remaining.skippedMatchDay[0]!.businessDate).toBe('2026-12-16');
   });
 
   it('4. Gece yarısını aşan (00:00–05:00) haftalık seanslar doğru businessDate, UTC timestamp ve kronolojik sırada üretilir', () => {
@@ -193,13 +193,13 @@ describe('Faz 16 — Haftalık Tekrarlayan Rezervasyon (BookingSeries)', () => {
     });
 
     expect(slots).toHaveLength(3);
-    expect(slots[0].businessDate).toBe('2026-12-18');
+    expect(slots[0]!.businessDate).toBe('2026-12-18');
     // 2026-12-19 01:00 Europe/Istanbul (UTC+3) = 2026-12-18 22:00 UTC
-    expect(slots[0].startTime.toISOString()).toBe('2026-12-18T22:00:00.000Z');
-    expect(slots[0].endTime.toISOString()).toBe('2026-12-18T23:00:00.000Z');
+    expect(slots[0]!.startTime.toISOString()).toBe('2026-12-18T22:00:00.000Z');
+    expect(slots[0]!.endTime.toISOString()).toBe('2026-12-18T23:00:00.000Z');
 
-    expect(slots[1].startTime.getTime()).toBeGreaterThan(slots[0].startTime.getTime());
-    expect(slots[2].startTime.getTime()).toBeGreaterThan(slots[1].startTime.getTime());
+    expect(slots[1]!.startTime.getTime()).toBeGreaterThan(slots[0]!.startTime.getTime());
+    expect(slots[2]!.startTime.getTime()).toBeGreaterThan(slots[1]!.startTime.getTime());
   });
 
   it('5. Tenant izolasyonu ve ADR 0005 kapora webhook onayı', () => {

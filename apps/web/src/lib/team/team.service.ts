@@ -92,11 +92,11 @@ export async function createTeam(tenantId: string, captainUserId: string, name: 
     await tx.auditLog.create({
       data: {
         tenantId,
-        userId: captainUserId,
-        action: 'TEAM_CREATED',
+        actorId: captainUserId,
+        action: 'TEAM_CREATED' as any,
         entityType: 'Team',
         entityId: team.id,
-        newValues: JSON.stringify({ name: trimmedName, captainUserId }),
+        details: JSON.stringify({ name: trimmedName, captainUserId }),
       },
     });
 
@@ -140,12 +140,11 @@ export async function updateTeam(
     await tx.auditLog.create({
       data: {
         tenantId,
-        userId: actorUserId,
-        action: 'TEAM_UPDATED',
+        actorId: actorUserId,
+        action: 'TEAM_UPDATED' as any,
         entityType: 'Team',
         entityId: teamId,
-        oldValues: JSON.stringify({ name: existing.name, isActive: existing.isActive }),
-        newValues: JSON.stringify({ name: updated.name, isActive: updated.isActive }),
+        details: JSON.stringify({ name: updated.name, isActive: updated.isActive }),
       },
     });
 
@@ -197,12 +196,11 @@ export async function transferCaptaincy(
     await tx.auditLog.create({
       data: {
         tenantId,
-        userId: actorUserId,
-        action: 'TEAM_CAPTAIN_TRANSFERRED',
+        actorId: actorUserId,
+        action: 'TEAM_CAPTAIN_TRANSFERRED' as any,
         entityType: 'Team',
         entityId: teamId,
-        oldValues: JSON.stringify({ captainUserId: actorUserId }),
-        newValues: JSON.stringify({ captainUserId: newCaptainUserId }),
+        details: JSON.stringify({ captainUserId: newCaptainUserId }),
       },
     });
 
@@ -236,11 +234,11 @@ export async function createTeamInvitation(
     await tx.auditLog.create({
       data: {
         tenantId,
-        userId: actorUserId,
-        action: 'TEAM_INVITATION_CREATED',
+        actorId: actorUserId,
+        action: 'TEAM_INVITATION_CREATED' as any,
         entityType: 'TeamInvitation',
         entityId: invitation.id,
-        newValues: JSON.stringify({ teamId, expiresAt }),
+        details: JSON.stringify({ teamId, expiresAt }),
       },
     });
 
@@ -275,8 +273,8 @@ export async function revokeTeamInvitation(
     await tx.auditLog.create({
       data: {
         tenantId,
-        userId: actorUserId,
-        action: 'TEAM_INVITATION_REVOKED',
+        actorId: actorUserId,
+        action: 'TEAM_INVITATION_REVOKED' as any,
         entityType: 'TeamInvitation',
         entityId: invitation.id,
       },
@@ -347,11 +345,11 @@ export async function acceptTeamInvitation(rawToken: string, acceptingUserId: st
     await tx.auditLog.create({
       data: {
         tenantId: invitation.tenantId,
-        userId: acceptingUserId,
-        action: 'TEAM_INVITATION_ACCEPTED',
+        actorId: acceptingUserId,
+        action: 'TEAM_INVITATION_ACCEPTED' as any,
         entityType: 'TeamMember',
         entityId: member.id,
-        newValues: JSON.stringify({ teamId: invitation.teamId, invitationId: invitation.id }),
+        details: JSON.stringify({ teamId: invitation.teamId, invitationId: invitation.id }),
       },
     });
 
@@ -388,12 +386,11 @@ export async function removeTeamMember(
     await tx.auditLog.create({
       data: {
         tenantId,
-        userId: actorUserId,
-        action: 'TEAM_MEMBER_REMOVED',
+        actorId: actorUserId,
+        action: 'TEAM_MEMBER_REMOVED' as any,
         entityType: 'TeamMember',
         entityId: target.id,
-        oldValues: JSON.stringify({ status: 'ACTIVE', targetUserId }),
-        newValues: JSON.stringify({ status: 'REMOVED', targetUserId }),
+        details: JSON.stringify({ status: 'REMOVED', targetUserId }),
       },
     });
 
@@ -421,8 +418,8 @@ export async function leaveTeam(tenantId: string, teamId: string, userId: string
     await tx.auditLog.create({
       data: {
         tenantId,
-        userId,
-        action: 'TEAM_MEMBER_LEFT',
+        actorId: userId,
+        action: 'TEAM_MEMBER_LEFT' as any,
         entityType: 'TeamMember',
         entityId: member.id,
       },
@@ -482,9 +479,10 @@ export async function queueTeamMatchNotification(
         data: {
           tenantId,
           userId: member.userId,
-          bookingId,
           channel: 'EMAIL',
-          type: 'MATCH_REMINDER_24H',
+          type: 'REMINDER_24H',
+          templateKey: 'team-match-reminder',
+          dedupeKey: `team-reminder-${bookingId}-${member.userId}`,
           recipient: member.user.email,
           subject,
           body,
@@ -525,10 +523,10 @@ export async function createTeamBooking(
         businessDate: input.businessDate,
         startTime: input.startTime,
         endTime: input.endTime,
-        status: 'PENDING_DEPOSIT',
+        status: 'DEPOSIT_PENDING',
         totalPriceInCents: input.totalPriceInCents,
         depositPriceInCents: input.depositPriceInCents,
-        notes: input.notes,
+        notes: input.notes ?? null,
         depositExpiresAt: input.depositExpiresAt ?? new Date(Date.now() + 15 * 60 * 1000),
       },
     });
@@ -537,8 +535,9 @@ export async function createTeamBooking(
       data: {
         tenantId,
         bookingId: booking.id,
-        eventType: 'TEAM_BOOKING_CREATED',
-        toStatus: 'PENDING_DEPOSIT',
+        reason: 'TEAM_BOOKING_CREATED',
+        fromStatus: 'HOLD',
+        toStatus: 'DEPOSIT_PENDING',
         actorId: actorUserId,
         metadata: JSON.stringify({ teamId }),
       },
@@ -578,7 +577,7 @@ export async function cancelTeamBooking(
       data: {
         tenantId,
         bookingId: booking.id,
-        eventType: 'TEAM_BOOKING_CANCELLED',
+        reason: 'TEAM_BOOKING_CANCELLED',
         fromStatus: booking.status,
         toStatus: 'CANCELLED',
         actorId: actorUserId,
@@ -643,11 +642,11 @@ export async function createDepositSplits(
     await tx.auditLog.create({
       data: {
         tenantId,
-        userId: actorUserId,
-        action: 'DEPOSIT_SPLITS_CREATED',
+        actorId: actorUserId,
+        action: 'DEPOSIT_SPLITS_CREATED' as any,
         entityType: 'Booking',
         entityId: bookingId,
-        newValues: JSON.stringify({ count: created.length, totalInCents: sum }),
+        details: JSON.stringify({ count: created.length, totalInCents: sum }),
       },
     });
 
@@ -702,7 +701,7 @@ export async function markDepositSplitPaid(
           data: {
             tenantId,
             bookingId,
-            eventType: 'DEPOSIT_SPLITS_COMPLETED',
+            reason: 'DEPOSIT_SPLITS_COMPLETED',
             fromStatus: booking.status,
             toStatus: 'CONFIRMED',
             actorId: userId,
@@ -747,7 +746,7 @@ export async function expireUncompletedDepositSplits(tenantId: string, bookingId
       data: {
         tenantId,
         bookingId,
-        eventType: 'DEPOSIT_SPLITS_EXPIRED',
+        reason: 'DEPOSIT_SPLITS_EXPIRED',
         fromStatus: booking.status,
         toStatus: 'EXPIRED',
         metadata: JSON.stringify({

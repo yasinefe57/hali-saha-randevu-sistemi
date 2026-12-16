@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@halisaha/database';
-import { requireTenantPermission, getAuthenticatedActorFromRequest } from '@/lib/auth';
+import { requireTenantPermission, getActorFromRequest } from '@/lib/auth';
 import { createCampaign, PromotionError } from '@/lib/promotion/coupon.service';
 
 export async function GET(
@@ -9,8 +9,8 @@ export async function GET(
 ) {
   try {
     const { tenantId } = await context.params;
-    const actor = await getAuthenticatedActorFromRequest(request);
-    requireTenantPermission(actor, tenantId, 'VENUE_READ');
+    const actor = await getActorFromRequest(request);
+    requireTenantPermission(actor, tenantId, 'tenant:calendar:view');
 
     const campaigns = await prisma.campaign.findMany({
       where: { tenantId },
@@ -33,15 +33,15 @@ export async function POST(
 ) {
   try {
     const { tenantId } = await context.params;
-    const actor = await getAuthenticatedActorFromRequest(request);
-    requireTenantPermission(actor, tenantId, 'VENUE_WRITE');
+    const actor = await getActorFromRequest(request);
+    requireTenantPermission(actor, tenantId, 'tenant:settings:manage');
 
     const body = await request.json();
     const campaign = await createCampaign(prisma, {
       tenantId,
-      actorUserId: actor.userId,
+      actorUserId: actor!.userId,
       name: String(body.name ?? ''),
-      description: body.description ? String(body.description) : undefined,
+      ...(body.description ? { description: String(body.description) } : {}),
       discountType: body.discountType,
       discountValue: Number(body.discountValue),
       startsAt: new Date(body.startsAt),

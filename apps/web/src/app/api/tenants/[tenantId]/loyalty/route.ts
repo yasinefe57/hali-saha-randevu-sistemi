@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@halisaha/database';
-import { getAuthenticatedActorFromRequest, requireTenantPermission } from '@/lib/auth';
+import { getActorFromRequest, requireTenantPermission } from '@/lib/auth';
 import { PromotionError } from '@/lib/promotion/coupon.service';
 import { adminAdjustLoyaltyPoints, getTenantLoyaltyReport } from '@/lib/promotion/loyalty.service';
 
@@ -10,8 +10,8 @@ export async function GET(
 ) {
   try {
     const { tenantId } = await context.params;
-    const actor = await getAuthenticatedActorFromRequest(request);
-    requireTenantPermission(actor, tenantId, 'VENUE_READ');
+    const actor = await getActorFromRequest(request);
+    requireTenantPermission(actor, tenantId, 'tenant:calendar:view');
 
     const summary = await getTenantLoyaltyReport(prisma, tenantId);
     return NextResponse.json({ summary });
@@ -30,14 +30,14 @@ export async function POST(
 ) {
   try {
     const { tenantId } = await context.params;
-    const actor = await getAuthenticatedActorFromRequest(request);
-    requireTenantPermission(actor, tenantId, 'VENUE_WRITE');
+    const actor = await getActorFromRequest(request);
+    requireTenantPermission(actor, tenantId, 'tenant:settings:manage');
 
     const body = await request.json();
     const entry = await adminAdjustLoyaltyPoints(prisma, {
       tenantId,
       userId: String(body.userId),
-      actorUserId: actor.userId,
+      actorUserId: actor!.userId,
       pointsDelta: Number(body.pointsDelta),
       reason: String(body.reason ?? 'Admin manuel puan düzeltmesi'),
     });

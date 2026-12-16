@@ -118,15 +118,15 @@ export async function adminAdjustLoyaltyPoints(
     await tx.auditLog.create({
       data: {
         tenantId: params.tenantId,
-        userId: params.actorUserId,
+        actorId: params.actorUserId,
         action: AuditAction.LOYALTY_ADMIN_ADJUSTED,
         entityType: 'LoyaltyLedger',
         entityId: entry.id,
-        newValues: {
+        details: JSON.stringify({
           targetUserId: params.userId,
           pointsDelta: params.pointsDelta,
           reason: params.reason,
-        },
+        }),
       },
     });
 

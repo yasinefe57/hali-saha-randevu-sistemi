@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@halisaha/database';
-import { getAuthenticatedActorFromRequest, requireTenantPermission } from '@/lib/auth';
+import { getActorFromRequest, requireTenantPermission } from '@/lib/auth';
 import {
   createCoupon,
   getCouponPerformanceReport,
@@ -14,8 +14,8 @@ export async function GET(
 ) {
   try {
     const { tenantId } = await context.params;
-    const actor = await getAuthenticatedActorFromRequest(request);
-    requireTenantPermission(actor, tenantId, 'VENUE_READ');
+    const actor = await getActorFromRequest(request);
+    requireTenantPermission(actor, tenantId, 'tenant:calendar:view');
 
     const coupons = await getCouponPerformanceReport(prisma, tenantId);
     return NextResponse.json({ coupons });
@@ -34,13 +34,13 @@ export async function POST(
 ) {
   try {
     const { tenantId } = await context.params;
-    const actor = await getAuthenticatedActorFromRequest(request);
-    requireTenantPermission(actor, tenantId, 'VENUE_WRITE');
+    const actor = await getActorFromRequest(request);
+    requireTenantPermission(actor, tenantId, 'tenant:settings:manage');
 
     const body = await request.json();
     const coupon = await createCoupon(prisma, {
       tenantId,
-      actorUserId: actor.userId,
+      actorUserId: actor!.userId,
       campaignId: body.campaignId ?? null,
       code: String(body.code ?? ''),
       discountType: body.discountType,
@@ -70,15 +70,15 @@ export async function PATCH(
 ) {
   try {
     const { tenantId } = await context.params;
-    const actor = await getAuthenticatedActorFromRequest(request);
-    requireTenantPermission(actor, tenantId, 'VENUE_WRITE');
+    const actor = await getActorFromRequest(request);
+    requireTenantPermission(actor, tenantId, 'tenant:settings:manage');
 
     const body = await request.json();
     const coupon = await toggleCouponActive(
       prisma,
       tenantId,
       String(body.couponId),
-      actor.userId,
+      actor!.userId,
       Boolean(body.isActive),
     );
 

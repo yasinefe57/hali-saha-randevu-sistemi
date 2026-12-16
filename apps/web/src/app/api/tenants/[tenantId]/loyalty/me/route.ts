@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@halisaha/database';
-import { getAuthenticatedActorFromRequest, requireCustomerPermission } from '@/lib/auth';
+import { getActorFromRequest, requireCustomerPermission } from '@/lib/auth';
 import { getUserLoyaltyHistory } from '@/lib/promotion/loyalty.service';
 
 export async function GET(
@@ -9,10 +9,10 @@ export async function GET(
 ) {
   try {
     const { tenantId } = await context.params;
-    const actor = await getAuthenticatedActorFromRequest(request);
-    requireCustomerPermission(actor);
+    const actor = await getActorFromRequest(request);
+    requireCustomerPermission(actor, 'customer:bookings:create');
 
-    const data = await getUserLoyaltyHistory(prisma, tenantId, actor.userId);
+    const data = await getUserLoyaltyHistory(prisma, tenantId, actor!.userId);
     return NextResponse.json(data);
   } catch (error) {
     return NextResponse.json(
