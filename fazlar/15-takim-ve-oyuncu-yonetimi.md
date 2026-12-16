@@ -12,14 +12,14 @@ Halı saha maçlarına düzenli katılan takımların platform içinde kadro olu
 - İlgili mimari karar: `docs/architecture/decisions/0004-takim-ici-kapora-bolusumu.md`.
 
 ## Görevler
-- [ ] `Team`, `TeamMember`, `TeamInvitation`, opsiyonel `DepositSplit` tablolarını ve `Booking.team_id` ilişkisini `tenant_id` kapsamı, unique/check constraint'ler ve indekslerle migration olarak ekle.
-- [ ] Takım oluşturma, profil güncelleme ve kaptan devri uçlarını geliştir; her API isteğinde kimlik doğrulama, takım üyeliği, `CAPTAIN` rolü ve `tenant_id` kontrolünü sunucu tarafında doğrula.
-- [ ] Kaptan için yüksek entropili, tek kullanımlık ve süreli oyuncu davet bağlantısı/kodu üretme ve iptal etme akışını ekle; token'ı hashlenmiş sakla ve kabul anında atomik tüket.
-- [ ] Oyuncu çıkarma ve takımdan ayrılma akışlarını uygula; üyelikten çıkarılan kullanıcının takım verilerine ve ilgili işlemlere erişimini anında kes, işlemi `AuditLog`'a kaydet.
-- [ ] Rezervasyon oluşturma ve yönetim akışında takıma bağlama (`team_id`) desteği ekle; bir takım adına rezervasyon oluşturma ve iptal yetkisini yalnızca o takımın aktif kaptanına ver.
-- [ ] Takım oyuncu listesi, maç kadrosu görünümü ve maç öncesi takım bildirimlerini Faz 8 outbox/kuyruk altyapısıyla entegre et.
-- [ ] (Opsiyonel) Kaporayı oyuncular arasında kuruş cinsinden bölüşme akışını ekle; her oyuncu payı Faz 6 hosted checkout ve doğrulanmış webhook ile ödensin, toplam kapora tamamlanmadan rezervasyon `CONFIRMED` olmasın, süre dolarsa Faz 6 kurallarıyla slot serbest kalıp tahsil edilmiş kısmi paylar otomatik iade kuyruğuna alınsın.
-- [ ] Davet token tek kullanımlılık/süre, kaptan yetki sınırı, cross-tenant/cross-team izolasyonu, üyelikten çıkarma sonrası erişim kesintisi ve bölüşümlü kapora süre aşımı için entegrasyon testleri yaz.
+- [x] `Team`, `TeamMember`, `TeamInvitation`, opsiyonel `DepositSplit` tablolarını ve `Booking.team_id` ilişkisini `tenant_id` kapsamı, unique/check constraint'ler ve indekslerle migration olarak ekle.
+- [x] Takım oluşturma, profil güncelleme ve kaptan devri uçlarını geliştir; her API isteğinde kimlik doğrulama, takım üyeliği, `CAPTAIN` rolü ve `tenant_id` kontrolünü sunucu tarafında doğrula.
+- [x] Kaptan için yüksek entropili, tek kullanımlık ve süreli oyuncu davet bağlantısı/kodu üretme ve iptal etme akışını ekle; token'ı hashlenmiş sakla ve kabul anında atomik tüket.
+- [x] Oyuncu çıkarma ve takımdan ayrılma akışlarını uygula; üyelikten çıkarılan kullanıcının takım verilerine ve ilgili işlemlere erişimini anında kes, işlemi `AuditLog`'a kaydet.
+- [x] Rezervasyon oluşturma ve yönetim akışında takıma bağlama (`team_id`) desteği ekle; bir takım adına rezervasyon oluşturma ve iptal yetkisini yalnızca o takımın aktif kaptanına ver.
+- [x] Takım oyuncu listesi, maç kadrosu görünümü ve maç öncesi takım bildirimlerini Faz 8 outbox/kuyruk altyapısıyla entegre et.
+- [x] (Opsiyonel) Kaporayı oyuncular arasında kuruş cinsinden bölüşme akışını ekle; her oyuncu payı Faz 6 hosted checkout ve doğrulanmış webhook ile ödensin, toplam kapora tamamlanmadan rezervasyon `CONFIRMED` olmasın, süre dolarsa Faz 6 kurallarıyla slot serbest kalıp tahsil edilmiş kısmi paylar otomatik iade kuyruğuna alınsın.
+- [x] Davet token tek kullanımlılık/süre, kaptan yetki sınırı, cross-tenant/cross-team izolasyonu, üyelikten çıkarma sonrası erişim kesintisi ve bölüşümlü kapora süre aşımı için entegrasyon testleri yaz.
 
 ## Kabul kriterleri
 - Davet token'ı tek kullanımlık ve süreli çalışıyor; daha önce kullanılmış, iptal edilmiş veya süresi dolmuş davet reddediliyor.

@@ -202,6 +202,10 @@ model Tenant {
   notificationTemplates NotificationTemplate[]
   auditLogs             AuditLog[]
   invitations           Invitation[]
+  teams                 Team[]
+  teamMembers           TeamMember[]
+  teamInvitations       TeamInvitation[]
+  depositSplits         DepositSplit[]
 
   @@map("tenants")
 }
@@ -236,6 +240,11 @@ model User {
   sessions                Session[]
   verificationTokens      VerificationToken[]
   invitationsCreated      Invitation[]                 @relation("InvitedBy")
+  captainedTeams          Team[]                       @relation("TeamCaptain")
+  teamMemberships         TeamMember[]
+  teamInvitationsSent     TeamInvitation[]             @relation("TeamInvitedBy")
+  teamInvitationsUsed     TeamInvitation[]             @relation("TeamInvitedUsedBy")
+  depositSplits           DepositSplit[]
 
   @@map("users")
 }
@@ -382,6 +391,7 @@ model Booking {
   tenantId            String
   pitchId             String
   userId              String
+  teamId              String?
   businessDate        String // Operational date "YYYY-MM-DD" (Europe/Istanbul)
   startTime           DateTime // UTC
   endTime             DateTime // UTC
@@ -399,15 +409,18 @@ model Booking {
   tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   pitch           Pitch            @relation(fields: [pitchId], references: [id], onDelete: Cascade)
   user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team            Team?            @relation(fields: [teamId], references: [id], onDelete: SetNull)
   events          BookingEvent[]
   deposit         Deposit?
   paymentAttempts PaymentAttempt[]
+  depositSplits   DepositSplit[]
   waitlistEntries WaitlistEntry[]
   offer           Offer?           @relation("OfferHoldBooking")
 
   @@index([tenantId, pitchId, startTime])
   @@index([tenantId, status])
   @@index([tenantId, businessDate])
+  @@index([tenantId, teamId])
   @@index([userId])
   @@index([pitchId, startTime, endTime])
   @@index([status, holdExpiresAt])
@@ -480,9 +493,10 @@ model PaymentAttempt {
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
-  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  booking Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  deposit Deposit? @relation(fields: [depositId], references: [id], onDelete: SetNull)
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  booking       Booking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  deposit       Deposit?       @relation(fields: [depositId], references: [id], onDelete: SetNull)
+  depositSplits DepositSplit[]
 
   @@index([tenantId])
   @@index([bookingId])
@@ -810,4 +824,108 @@ model Invitation {
   @@index([tenantId, email])
   @@index([expiresAt])
   @@map("invitations")
+}
+
+enum TeamMemberRole {
+  CAPTAIN
+  PLAYER
+}
+
+enum TeamMemberStatus {
+  ACTIVE
+  REMOVED
+}
+
+enum DepositSplitStatus {
+  PENDING
+  PAID
+  REFUNDED
+  EXPIRED
+}
+
+model Team {
+  id            String   @id @default(uuid())
+  tenantId      String
+  name          String
+  captainUserId String
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  captain     User             @relation("TeamCaptain", fields: [captainUserId], references: [id], onDelete: Restrict)
+  members     TeamMember[]
+  invitations TeamInvitation[]
+  bookings    Booking[]
+
+  @@index([tenantId, isActive])
+  @@index([tenantId, name])
+  @@map("teams")
+}
+
+model TeamMember {
+  id        String           @id @default(uuid())
+  tenantId  String
+  teamId    String
+  userId    String
+  role      TeamMemberRole   @default(PLAYER)
+  status    TeamMemberStatus @default(ACTIVE)
+  joinedAt  DateTime         @default(now())
+  removedAt DateTime?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  team   Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, teamId, userId])
+  @@index([tenantId, userId, status])
+  @@index([teamId, status])
+  @@map("team_members")
+}
+
+model TeamInvitation {
+  id              String    @id @default(uuid())
+  tenantId        String
+  teamId          String
+  invitedByUserId String
+  tokenHash       String    @unique
+  expiresAt       DateTime
+  usedAt          DateTime?
+  usedByUserId    String?
+  revokedAt       DateTime?
+  createdAt       DateTime  @default(now())
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  team      Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  invitedBy User   @relation("TeamInvitedBy", fields: [invitedByUserId], references: [id], onDelete: Cascade)
+  usedBy    User?  @relation("TeamInvitedUsedBy", fields: [usedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, teamId])
+  @@index([expiresAt])
+  @@map("team_invitations")
+}
+
+model DepositSplit {
+  id                 String             @id @default(uuid())
+  tenantId           String
+  bookingId          String
+  userId             String
+  shareAmountInCents Int
+  status             DepositSplitStatus @default(PENDING)
+  paymentAttemptId   String?
+  paidAt             DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  booking        Booking         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  paymentAttempt PaymentAttempt? @relation(fields: [paymentAttemptId], references: [id], onDelete: SetNull)
+
+  @@unique([bookingId, userId])
+  @@index([tenantId, bookingId])
+  @@index([userId, status])
+  @@map("deposit_splits")
 }
