@@ -227,9 +227,16 @@ model Tenant {
   coupons         Coupon[]
   couponRedemptions CouponRedemption[]
   loyaltyLedgers  LoyaltyLedger[]
+  reviews         Review[]
+  reviewReports   ReviewReport[]
+  dailyMetrics    DailyPitchMetric[]
+  priceSuggestions PriceSuggestion[]
   openingHours    OpeningHours[]
   blackouts       Blackout[]
   priceRules      PriceRule[]
+  reviews         Review[]
+  dailyMetrics    DailyPitchMetric[]
+  priceSuggestions PriceSuggestion[]
   bookings        Booking[]
   bookingSeries   BookingSeries[]
   bookingEvents   BookingEvent[]
@@ -274,6 +281,8 @@ model User {
   bookingSeries      BookingSeries[]
   couponRedemptions  CouponRedemption[]
   loyaltyLedgers     LoyaltyLedger[]
+  reviews            Review[]
+  reviewReports      ReviewReport[]
   waitlistEntries         WaitlistEntry[]
   offers                  Offer[]
   notifications           Notification[]
@@ -353,6 +362,9 @@ model Pitch {
   openingHours    OpeningHours[]
   blackouts       Blackout[]
   priceRules      PriceRule[]
+  reviews         Review[]
+  dailyMetrics    DailyPitchMetric[]
+  priceSuggestions PriceSuggestion[]
   bookings        Booking[]
   bookingSeries   BookingSeries[]
   waitlistEntries WaitlistEntry[]
@@ -468,6 +480,7 @@ model Booking {
   offer            Offer?            @relation("OfferHoldBooking")
   couponRedemption CouponRedemption?
   loyaltyLedgers   LoyaltyLedger[]
+  review           Review?
 
   @@unique([seriesId, occurrenceIndex])
   @@index([seriesId])
@@ -1110,4 +1123,114 @@ model LoyaltyLedger {
   @@index([tenantId, userId, createdAt])
   @@index([tenantId, bookingId, entryType])
   @@map("loyalty_ledgers")
+}
+
+
+enum ReviewModerationStatus {
+  PUBLISHED
+  FLAGGED
+  HIDDEN
+}
+
+enum ReviewReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+enum PriceSuggestionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+model Review {
+  id               String                 @id @default(uuid())
+  tenantId         String
+  pitchId          String
+  bookingId        String                 @unique
+  userId           String
+  rating           Int
+  comment          String
+  moderationStatus ReviewModerationStatus @default(PUBLISHED)
+  ownerReply       String?
+  ownerRepliedAt   DateTime?
+  ownerRepliedById String?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  tenant  Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pitch   Pitch          @relation(fields: [pitchId], references: [id], onDelete: Cascade)
+  booking Booking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reports ReviewReport[]
+
+  @@index([tenantId, pitchId, moderationStatus])
+  @@map("reviews")
+}
+
+model ReviewReport {
+  id             String             @id @default(uuid())
+  tenantId       String
+  reviewId       String
+  reporterUserId String
+  reason         String
+  status         ReviewReportStatus @default(OPEN)
+  resolvedById   String?
+  resolvedAt     DateTime?
+  createdAt      DateTime           @default(now())
+
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  review   Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  reporter User   @relation(fields: [reporterUserId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewId, reporterUserId])
+  @@index([tenantId, status])
+  @@map("review_reports")
+}
+
+model DailyPitchMetric {
+  id                 String   @id @default(uuid())
+  tenantId           String
+  pitchId            String
+  businessDate       DateTime @db.Date
+  operationalHour    Int
+  totalSlots         Int      @default(0)
+  bookedSlots        Int      @default(0)
+  completedSlots     Int      @default(0)
+  cancelledSlots     Int      @default(0)
+  noShowSlots        Int      @default(0)
+  grossRevenueInCents Int     @default(0)
+  netRevenueInCents  Int      @default(0)
+  computedAt         DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pitch  Pitch  @relation(fields: [pitchId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, pitchId, businessDate, operationalHour])
+  @@index([tenantId, businessDate])
+  @@map("daily_pitch_metrics")
+}
+
+model PriceSuggestion {
+  id                    String                @id @default(uuid())
+  tenantId              String
+  pitchId               String?
+  dayOfWeek             Int
+  startHour             Int
+  endHour               Int
+  currentPriceInCents   Int
+  suggestedPriceInCents Int
+  rationale             String
+  status                PriceSuggestionStatus @default(PENDING)
+  reviewedById          String?
+  reviewedAt            DateTime?
+  createdAt             DateTime              @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pitch  Pitch? @relation(fields: [pitchId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, status, createdAt])
+  @@map("price_suggestions")
 }
