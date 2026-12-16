@@ -49,6 +49,18 @@ enum BookingStatus {
   NO_SHOW
 }
 
+enum BookingSeriesDepositPolicy {
+  UPFRONT_BATCH
+  PER_OCCURRENCE
+}
+
+enum BookingSeriesStatus {
+  ACTIVE
+  PARTIALLY_CANCELLED
+  CANCELLED
+  COMPLETED
+}
+
 enum PaymentStatus {
   PENDING
   SUCCESS
@@ -191,6 +203,7 @@ model Tenant {
   blackouts       Blackout[]
   priceRules      PriceRule[]
   bookings        Booking[]
+  bookingSeries   BookingSeries[]
   bookingEvents   BookingEvent[]
   deposits        Deposit[]
   paymentAttempts PaymentAttempt[]
@@ -230,6 +243,7 @@ model User {
 
   memberships        Membership[]
   bookings           Booking[]
+  bookingSeries      BookingSeries[]
   waitlistEntries         WaitlistEntry[]
   offers                  Offer[]
   notifications           Notification[]
@@ -310,6 +324,7 @@ model Pitch {
   blackouts       Blackout[]
   priceRules      PriceRule[]
   bookings        Booking[]
+  bookingSeries   BookingSeries[]
   waitlistEntries WaitlistEntry[]
   offers          Offer[]
 
@@ -392,6 +407,8 @@ model Booking {
   pitchId             String
   userId              String
   teamId              String?
+  seriesId            String?
+  occurrenceIndex     Int?
   businessDate        String // Operational date "YYYY-MM-DD" (Europe/Istanbul)
   startTime           DateTime // UTC
   endTime             DateTime // UTC
@@ -410,6 +427,7 @@ model Booking {
   pitch           Pitch            @relation(fields: [pitchId], references: [id], onDelete: Cascade)
   user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   team            Team?            @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  series          BookingSeries?   @relation(fields: [seriesId], references: [id], onDelete: SetNull)
   events          BookingEvent[]
   deposit         Deposit?
   paymentAttempts PaymentAttempt[]
@@ -417,6 +435,8 @@ model Booking {
   waitlistEntries WaitlistEntry[]
   offer           Offer?           @relation("OfferHoldBooking")
 
+  @@unique([seriesId, occurrenceIndex])
+  @@index([seriesId])
   @@index([tenantId, pitchId, startTime])
   @@index([tenantId, status])
   @@index([tenantId, businessDate])
@@ -426,6 +446,36 @@ model Booking {
   @@index([status, holdExpiresAt])
   @@index([status, depositExpiresAt])
   @@map("bookings")
+}
+
+model BookingSeries {
+  id                String                     @id @default(uuid())
+  tenantId          String
+  pitchId           String
+  userId            String
+  teamId            String?
+  dayOfWeek         Int // 0 (Sunday) - 6 (Saturday) in Europe/Istanbul football day
+  localStartTime    String // "HH:mm" (12:00 - 04:00)
+  durationMinutes   Int
+  startBusinessDate String // "YYYY-MM-DD"
+  endBusinessDate   String // "YYYY-MM-DD"
+  maxOccurrences    Int
+  depositPolicy     BookingSeriesDepositPolicy @default(UPFRONT_BATCH)
+  status            BookingSeriesStatus        @default(ACTIVE)
+  idempotencyKey    String
+  createdAt         DateTime                   @default(now())
+  updatedAt         DateTime                   @updatedAt
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pitch    Pitch     @relation(fields: [pitchId], references: [id], onDelete: Cascade)
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team     Team?     @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  bookings Booking[]
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, status])
+  @@index([tenantId, pitchId])
+  @@map("booking_series")
 }
 
 model BookingEvent {
@@ -551,6 +601,8 @@ model WaitlistEntry {
   offers  Offer[]
 
   @@unique([tenantId, pitchId, startTime, endTime, queuePosition])
+  @@unique([seriesId, occurrenceIndex])
+  @@index([seriesId])
   @@index([tenantId, pitchId, startTime])
   @@index([tenantId, status, startTime])
   @@index([userId])
@@ -857,6 +909,7 @@ model Team {
   members     TeamMember[]
   invitations TeamInvitation[]
   bookings    Booking[]
+  bookingSeries BookingSeries[]
 
   @@index([tenantId, isActive])
   @@index([tenantId, name])
