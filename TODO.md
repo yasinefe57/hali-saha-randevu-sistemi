@@ -89,12 +89,12 @@
 - [x] Kullanıcıya sıradaki durumunu ve teklif son tarihini göster.
 
 ## Faz 8 — Bildirimler ve iletişim
-- [ ] E-posta ve SMS/WhatsApp sağlayıcısı seçimini yap.
-- [ ] Kayıt, doğrulama, rezervasyon, ödeme, iptal ve teklif bildirimlerini ekle.
-- [ ] Hatırlatma bildirimlerini (ör. 24 saat ve 2 saat önce) yapılandır.
-- [ ] Bildirim şablonlarını işletme adı ve rezervasyon bilgileriyle kişiselleştir.
-- [ ] Tekrarlanan bildirimleri önle ve teslimat hatalarını izle.
-- [ ] Kullanıcı bildirim tercihleri ve iletişim izinlerini yönet.
+- [x] E-posta ve SMS/WhatsApp sağlayıcısı seçimini yap.
+- [x] Kayıt, doğrulama, rezervasyon, ödeme, iptal ve teklif bildirimlerini ekle.
+- [x] Hatırlatma bildirimlerini (ör. 24 saat ve 2 saat önce) yapılandır.
+- [x] Bildirim şablonlarını işletme adı ve rezervasyon bilgileriyle kişiselleştir.
+- [x] Tekrarlanan bildirimleri önle ve teslimat hatalarını izle.
+- [x] Kullanıcı bildirim tercihleri ve iletişim izinlerini yönet.
 
 ## Faz 9 — Admin paneli ve işletme operasyonları
 - [ ] Platform admin paneli oluştur.
