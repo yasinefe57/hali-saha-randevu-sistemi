@@ -11,6 +11,9 @@ export async function PATCH(
 ) {
   try {
     const actor = await getActorFromRequest(request);
+    if (!actor) {
+      return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
+    }
     const { userId } = await context.params;
     const body = (await request.json()) as {
       isActive?: boolean;
@@ -19,8 +22,8 @@ export async function PATCH(
     };
 
     const user = await updatePlatformUserStatus(actor, userId, {
-      isActive: body.isActive,
-      systemRole: body.systemRole,
+      ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
+      ...(body.systemRole !== undefined ? { systemRole: body.systemRole } : {}),
       reason: body.reason ?? "",
     });
 

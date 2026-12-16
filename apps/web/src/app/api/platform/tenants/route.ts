@@ -11,6 +11,9 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     const actor = await getActorFromRequest(request);
+    if (!actor) {
+      return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
+    }
     const tenants = await getAuthService().listPlatformTenants(actor);
 
     return NextResponse.json({
@@ -32,6 +35,9 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const actor = await getActorFromRequest(request);
+    if (!actor) {
+      return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
+    }
     const body = (await request.json()) as {
       name?: string;
       slug?: string;
@@ -41,7 +47,7 @@ export async function POST(request: Request) {
     const tenant = await createPlatformTenant(actor, {
       name: body.name ?? "",
       slug: body.slug ?? "",
-      reason: body.reason,
+      ...(body.reason !== undefined ? { reason: body.reason } : {}),
     });
 
     return NextResponse.json({ data: { tenant } }, { status: 201 });

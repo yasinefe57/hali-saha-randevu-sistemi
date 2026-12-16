@@ -11,11 +11,17 @@ export async function GET(
   try {
     const { tenantId } = await context.params;
     const actor = await getActorFromRequest(request);
+    if (!actor) {
+      return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
+    }
     const url = new URL(request.url);
     const from = url.searchParams.get("from") ?? undefined;
     const to = url.searchParams.get("to") ?? undefined;
 
-    const report = await generateTenantReport(actor, tenantId, { from, to });
+    const report = await generateTenantReport(actor, tenantId, {
+      ...(from !== undefined ? { from } : {}),
+      ...(to !== undefined ? { to } : {}),
+    });
     return NextResponse.json({ data: { report } });
   } catch (error) {
     return handleAuthApiError(error);

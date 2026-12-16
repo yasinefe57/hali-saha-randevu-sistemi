@@ -14,6 +14,9 @@ export async function GET(
   try {
     const { tenantId } = await context.params;
     const actor = await getActorFromRequest(request);
+    if (!actor) {
+      return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
+    }
     const url = new URL(request.url);
     const limitParam = Number(url.searchParams.get("limit") ?? "50");
     const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 200) : 50;
@@ -26,9 +29,6 @@ export async function GET(
           tenantId: l.tenantId,
           actorId: l.actorId,
           action: l.action,
-          targetType: l.targetType,
-          targetId: l.targetId,
-          metadata: l.metadata,
           createdAt: l.createdAt.toISOString(),
         })),
       },
@@ -45,6 +45,9 @@ export async function POST(
   try {
     const { tenantId } = await context.params;
     const actor = await getActorFromRequest(request);
+    if (!actor) {
+      return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
+    }
     const body = (await request.json()) as {
       targetType?: string;
       targetId?: string;
@@ -58,7 +61,7 @@ export async function POST(
       targetId: body.targetId ?? "manual",
       operation: body.operation ?? "MANUAL_OVERRIDE",
       reason: body.reason ?? "",
-      metadata: body.metadata,
+      ...(body.metadata !== undefined ? { metadata: body.metadata } : {}),
     });
 
     return NextResponse.json(
@@ -69,9 +72,6 @@ export async function POST(
             tenantId: log.tenantId,
             actorId: log.actorId,
             action: log.action,
-            targetType: log.targetType,
-            targetId: log.targetId,
-            metadata: log.metadata,
             createdAt: log.createdAt.toISOString(),
           },
         },

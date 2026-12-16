@@ -7,6 +7,9 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     const actor = await getActorFromRequest(request);
+    if (!actor) {
+      return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
+    }
     const metrics = await getPlatformMetrics(actor);
     return NextResponse.json({ data: { metrics } });
   } catch (error) {

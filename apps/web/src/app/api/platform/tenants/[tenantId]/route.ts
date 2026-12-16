@@ -10,6 +10,9 @@ export async function PATCH(
 ) {
   try {
     const actor = await getActorFromRequest(request);
+    if (!actor) {
+      return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
+    }
     const { tenantId } = await context.params;
     const body = (await request.json()) as {
       isActive?: boolean;

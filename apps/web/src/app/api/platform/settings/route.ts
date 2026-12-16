@@ -11,6 +11,9 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     const actor = await getActorFromRequest(request);
+    if (!actor) {
+      return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
+    }
     requirePlatformPermission(actor, "platform:tenants:read");
     return NextResponse.json({ data: { settings: getPlatformSettingsState() } });
   } catch (error) {
@@ -21,6 +24,9 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const actor = await getActorFromRequest(request);
+    if (!actor) {
+      return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
+    }
     const body = (await request.json()) as {
       maintenanceMode?: boolean;
       allowNewTenantRegistrations?: boolean;
