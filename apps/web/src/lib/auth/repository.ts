@@ -370,7 +370,7 @@ export class PrismaAuthRepository implements AuthRepository {
     return this.db.user.findMany({
       include: {
         memberships: {
-          include: { tenant: { select: { slug: true, isActive: true } } },
+          include: { tenant: { select: { id: true, name: true, slug: true, isActive: true } } },
         },
       },
       orderBy: { createdAt: "desc" },
@@ -389,7 +389,7 @@ export class PrismaAuthRepository implements AuthRepository {
       },
       include: {
         memberships: {
-          include: { tenant: { select: { slug: true, isActive: true } } },
+          include: { tenant: { select: { id: true, name: true, slug: true, isActive: true } } },
         },
       },
     });

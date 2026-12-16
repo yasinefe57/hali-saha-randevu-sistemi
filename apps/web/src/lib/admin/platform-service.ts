@@ -1,4 +1,4 @@
-import { UserSystemRole } from "@halisaha/database";
+import { UserSystemRole, AuditAction } from "@halisaha/database";
 import { getAuthService, type AuthenticatedActor } from "@/lib/auth";
 import { requirePlatformPermission } from "@/lib/auth/rbac";
 import { AuthError } from "@/lib/auth/errors";
@@ -104,14 +104,14 @@ export async function updatePlatformSettingsState(
 
   await getAuthService().getRepository().createAuditLog({
     actorId: actor.userId,
-    action: "ADMIN_ACTION",
-    targetType: "PlatformSettings",
-    targetId: "global",
-    metadata: {
+    action: AuditAction.UPDATE,
+    entityType: "PlatformSettings",
+    entityId: "global",
+    details: JSON.stringify({
       operation: "UPDATE_PLATFORM_SETTINGS",
       reason: reason ?? "Platform ayarları güncellendi",
       changes: input,
-    },
+    }),
   });
 
   return getPlatformSettingsState();
@@ -151,15 +151,15 @@ export async function createPlatformTenant(
   await getAuthService().getRepository().createAuditLog({
     tenantId: tenant.id,
     actorId: actor.userId,
-    action: "ADMIN_ACTION",
-    targetType: "Tenant",
-    targetId: tenant.id,
-    metadata: {
+    action: AuditAction.UPDATE,
+    entityType: "Tenant",
+    entityId: tenant.id,
+    details: JSON.stringify({
       operation: "CREATE_TENANT",
       name: tenant.name,
       slug: tenant.slug,
       reason: input.reason ?? "Platform yöneticisi tarafından oluşturuldu",
-    },
+    }),
   });
 
   return {
@@ -186,7 +186,7 @@ export async function setPlatformTenantStatus(
 
   const tenant = await getAuthService().getRepository().findTenantById(tenantId);
   if (!tenant) {
-    throw new AuthError("TENANT_INACTIVE", "İşletme bulunamadı.", 404);
+    throw new AuthError("TENANT_ACCESS_DENIED", "İşletme bulunamadı.", 404);
   }
 
   const updated = await getAuthService().getRepository().updateTenantStatus(tenantId, isActive);
@@ -194,15 +194,15 @@ export async function setPlatformTenantStatus(
   await getAuthService().getRepository().createAuditLog({
     tenantId: updated.id,
     actorId: actor.userId,
-    action: "ADMIN_ACTION",
-    targetType: "Tenant",
-    targetId: updated.id,
-    metadata: {
+    action: AuditAction.UPDATE,
+    entityType: "Tenant",
+    entityId: updated.id,
+    details: JSON.stringify({
       operation: isActive ? "ACTIVATE_TENANT" : "SUSPEND_TENANT",
       previousIsActive: tenant.isActive,
       newIsActive: updated.isActive,
       reason: trimmedReason,
-    },
+    }),
   });
 
   return {
@@ -255,17 +255,17 @@ export async function updatePlatformUserStatus(
 
   await getAuthService().getRepository().createAuditLog({
     actorId: actor.userId,
-    action: "ADMIN_ACTION",
-    targetType: "User",
-    targetId: updated.id,
-    metadata: {
+    action: AuditAction.UPDATE,
+    entityType: "User",
+    entityId: updated.id,
+    details: JSON.stringify({
       operation: "UPDATE_PLATFORM_USER",
       reason: trimmedReason,
       changes: {
         isActive: input.isActive,
         systemRole: input.systemRole,
       },
-    },
+    }),
   });
 
   return {

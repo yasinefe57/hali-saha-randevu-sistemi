@@ -1,3 +1,4 @@
+import { AuditAction } from "@halisaha/database";
 import { getAuthService, type AuthenticatedActor } from "@/lib/auth";
 import { requireTenantPermission } from "@/lib/auth/rbac";
 import { AuthError } from "@/lib/auth/errors";
@@ -71,12 +72,12 @@ export async function generateTenantReport(
 
   const bookings = allBookings
     .map((item) => item.booking)
-    .filter((b) => inDateRange(b.bookingDate, options?.from, options?.to));
+    .filter((b) => inDateRange(b.businessDate, options?.from, options?.to));
   const bookingIds = new Set(bookings.map((b) => b.id));
   const payments = allPayments.filter((p) => {
     if (bookingIds.has(p.bookingId)) return true;
     if (!options?.from && !options?.to) return true;
-    const createdDate = p.createdAt.slice(0, 10);
+    const createdDate = p.deposit?.createdAt.slice(0, 10) ?? p.businessDate;
     return inDateRange(createdDate, options?.from, options?.to);
   });
 
@@ -94,14 +95,14 @@ export async function generateTenantReport(
 
   for (const b of bookings) {
     if (b.status === "CONFIRMED") confirmedCount++;
-    else if (b.status === "PENDING_DEPOSIT" || b.status === "HOLD") pendingCount++;
+    else if (b.status === "DEPOSIT_PENDING" || b.status === "HOLD") pendingCount++;
     else if (b.status === "CANCELLED" || b.status === "EXPIRED") cancelledCount++;
     else if (b.status === "COMPLETED") completedCount++;
     else if (b.status === "NO_SHOW") noShowCount++;
 
     const isRevenueBearing = b.status === "CONFIRMED" || b.status === "COMPLETED";
     if (isRevenueBearing) {
-      totalBookingAmountKurus += b.totalAmountKurus;
+      totalBookingAmountKurus += b.totalPriceInCents;
     }
 
     const existingPitch = pitchMap.get(b.pitchId) ?? {
@@ -112,7 +113,7 @@ export async function generateTenantReport(
     };
     existingPitch.bookingCount += 1;
     if (isRevenueBearing) {
-      existingPitch.revenueKurus += b.totalAmountKurus;
+      existingPitch.revenueKurus += b.totalPriceInCents;
     }
     pitchMap.set(b.pitchId, existingPitch);
   }
@@ -125,16 +126,18 @@ export async function generateTenantReport(
   let paymentRefundedCount = 0;
 
   for (const p of payments) {
-    if (p.status === "SUCCEEDED") {
+    const dep = p.deposit;
+    if (!dep) continue;
+    if (dep.status === "SUCCESS") {
       paymentSucceededCount++;
-      collectedDepositKurus += p.amountKurus;
-    } else if (p.status === "PENDING") {
+      collectedDepositKurus += dep.amountInCents;
+    } else if (dep.status === "PENDING") {
       paymentPendingCount++;
-    } else if (p.status === "FAILED") {
+    } else if (dep.status === "FAILED") {
       paymentFailedCount++;
-    } else if (p.status === "REFUNDED" || p.status === "PARTIALLY_REFUNDED") {
+    } else if (dep.status === "REFUNDED") {
       paymentRefundedCount++;
-      refundedKurus += p.refundedAmountKurus ?? p.amountKurus;
+      refundedKurus += dep.refundAmountInCents || dep.amountInCents;
     }
   }
 
@@ -173,14 +176,14 @@ export async function generateTenantReport(
     byPitch: Array.from(pitchMap.values()),
     rows: bookings.map((b) => ({
       bookingId: b.id,
-      date: b.bookingDate,
+      date: b.businessDate,
       startTime: b.startTime,
       endTime: b.endTime,
       pitchName: b.pitchName,
-      customerName: b.customerName,
+      customerName: b.userFullName ?? "",
       status: b.status,
-      totalAmountKurus: b.totalAmountKurus,
-      depositAmountKurus: b.depositAmountKurus,
+      totalAmountKurus: b.totalPriceInCents,
+      depositAmountKurus: b.depositPriceInCents,
     })),
   };
 }
@@ -259,14 +262,14 @@ export async function recordManualIntervention(
   return getAuthService().getRepository().createAuditLog({
     tenantId,
     actorId: actor.userId,
-    action: "ADMIN_ACTION",
-    targetType: input.targetType,
-    targetId: input.targetId,
-    metadata: {
+    action: AuditAction.MANUAL_OVERRIDE,
+    entityType: input.targetType,
+    entityId: input.targetId,
+    details: JSON.stringify({
       operation: input.operation,
       reason,
       ...(input.metadata ?? {}),
-    },
+    }),
   });
 }
 

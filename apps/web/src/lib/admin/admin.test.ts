@@ -118,6 +118,7 @@ describe("Faz 9 — Admin ve İşletme Paneli Testleri", () => {
     const repo = getAuthService().getRepository();
     const user = await repo.createUser({
       email: "uye@example.com",
+      phone: "+905550001122",
       fullName: "Üye Kullanıcı",
       passwordHash: "hash",
       systemRole: UserSystemRole.USER,
@@ -191,7 +192,7 @@ describe("Faz 9 — Admin ve İşletme Paneli Testleri", () => {
     });
 
     expect(log.tenantId).toBe("tenant-a");
-    expect(log.action).toBe("ADMIN_ACTION");
+    expect(log.action).toBe("MANUAL_OVERRIDE");
 
     const logs = await listTenantAuditLogs(ownerA, "tenant-a");
     expect(logs.some((l) => l.id === log.id)).toBe(true);
