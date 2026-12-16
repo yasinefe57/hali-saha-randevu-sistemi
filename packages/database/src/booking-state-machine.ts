@@ -68,7 +68,7 @@ export function canTransitionBookingStatus(
   fromStatus: BookingStatus,
   toStatus: BookingStatus
 ): boolean {
-  return ALLOWED_BOOKING_TRANSITIONS[fromStatus].includes(toStatus);
+  return ALLOWED_BOOKING_TRANSITIONS[fromStatus]?.includes(toStatus) ?? false;
 }
 
 /**
