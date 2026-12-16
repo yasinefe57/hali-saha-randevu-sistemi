@@ -120,6 +120,30 @@ enum AuditAction {
   NOTIFICATION_TEMPLATE_UPDATED
   NOTIFICATION_RETRIED
   NOTIFICATION_DISPATCH_FAILED
+  CAMPAIGN_CREATED
+  CAMPAIGN_UPDATED
+  COUPON_CREATED
+  COUPON_UPDATED
+  LOYALTY_ADMIN_ADJUSTED
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED_CENTS
+}
+
+enum CouponRedemptionStatus {
+  RESERVED
+  APPLIED
+  RELEASED
+}
+
+enum LoyaltyEntryType {
+  EARN
+  REDEEM
+  REVERSAL
+  EXPIRE
+  ADMIN_ADJUST
 }
 
 enum NotificationChannel {
@@ -199,6 +223,10 @@ model Tenant {
   branches        Branch[]
   pitches         Pitch[]
   memberships     Membership[]
+  campaigns       Campaign[]
+  coupons         Coupon[]
+  couponRedemptions CouponRedemption[]
+  loyaltyLedgers  LoyaltyLedger[]
   openingHours    OpeningHours[]
   blackouts       Blackout[]
   priceRules      PriceRule[]
@@ -244,6 +272,8 @@ model User {
   memberships        Membership[]
   bookings           Booking[]
   bookingSeries      BookingSeries[]
+  couponRedemptions  CouponRedemption[]
+  loyaltyLedgers     LoyaltyLedger[]
   waitlistEntries         WaitlistEntry[]
   offers                  Offer[]
   notifications           Notification[]
@@ -412,9 +442,11 @@ model Booking {
   businessDate        String // Operational date "YYYY-MM-DD" (Europe/Istanbul)
   startTime           DateTime // UTC
   endTime             DateTime // UTC
-  status              BookingStatus @default(HOLD)
-  totalPriceInCents   Int
-  depositPriceInCents Int
+  status                    BookingStatus @default(HOLD)
+  originalTotalPriceInCents Int           @default(0)
+  discountAmountInCents     Int           @default(0)
+  totalPriceInCents         Int
+  depositPriceInCents       Int
   notes               String?
   cancellationReason  String?
   cancelledAt         DateTime?
@@ -432,8 +464,10 @@ model Booking {
   deposit         Deposit?
   paymentAttempts PaymentAttempt[]
   depositSplits   DepositSplit[]
-  waitlistEntries WaitlistEntry[]
-  offer           Offer?           @relation("OfferHoldBooking")
+  waitlistEntries  WaitlistEntry[]
+  offer            Offer?            @relation("OfferHoldBooking")
+  couponRedemption CouponRedemption?
+  loyaltyLedgers   LoyaltyLedger[]
 
   @@unique([seriesId, occurrenceIndex])
   @@index([seriesId])
@@ -601,8 +635,6 @@ model WaitlistEntry {
   offers  Offer[]
 
   @@unique([tenantId, pitchId, startTime, endTime, queuePosition])
-  @@unique([seriesId, occurrenceIndex])
-  @@index([seriesId])
   @@index([tenantId, pitchId, startTime])
   @@index([tenantId, status, startTime])
   @@index([userId])
@@ -981,4 +1013,101 @@ model DepositSplit {
   @@index([tenantId, bookingId])
   @@index([userId, status])
   @@map("deposit_splits")
+}
+
+// -----------------------------------------------------------------------------
+// COUPONS, CAMPAIGNS & LOYALTY (FAZ 17)
+// -----------------------------------------------------------------------------
+
+model Campaign {
+  id                   String       @id @default(uuid())
+  tenantId             String
+  name                 String
+  description          String?
+  discountType         DiscountType
+  discountValue        Int
+  startsAt             DateTime
+  endsAt               DateTime
+  applicablePitchIds   String[]     @default([])
+  applicableDaysOfWeek Int[]        @default([])
+  startHour            Int?
+  endHour              Int?
+  isActive             Boolean      @default(true)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  coupons Coupon[]
+
+  @@index([tenantId, isActive, startsAt, endsAt])
+  @@map("campaigns")
+}
+
+model Coupon {
+  id                      String       @id @default(uuid())
+  tenantId                String
+  campaignId              String?
+  code                    String
+  discountType            DiscountType
+  discountValue           Int
+  minBookingAmountInCents Int          @default(0)
+  maxDiscountInCents      Int?
+  totalUsageLimit         Int?
+  perUserLimit            Int          @default(1)
+  usedCount               Int          @default(0)
+  startsAt                DateTime
+  endsAt                  DateTime
+  isActive                Boolean      @default(true)
+  createdAt               DateTime     @default(now())
+  updatedAt               DateTime     @updatedAt
+
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  campaign    Campaign?          @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  redemptions CouponRedemption[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, isActive, startsAt, endsAt])
+  @@map("coupons")
+}
+
+model CouponRedemption {
+  id                    String                 @id @default(uuid())
+  tenantId              String
+  couponId              String
+  bookingId             String                 @unique
+  userId                String
+  discountAmountInCents Int
+  status                CouponRedemptionStatus @default(RESERVED)
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  coupon  Coupon  @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, couponId, userId, status])
+  @@map("coupon_redemptions")
+}
+
+model LoyaltyLedger {
+  id                String           @id @default(uuid())
+  tenantId          String
+  userId            String
+  bookingId         String?
+  entryType         LoyaltyEntryType
+  pointsDelta       Int
+  referenceLedgerId String?
+  reason            String?
+  createdAt         DateTime         @default(now())
+
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  booking         Booking?        @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  referenceLedger LoyaltyLedger?  @relation("LoyaltyReversal", fields: [referenceLedgerId], references: [id], onDelete: SetNull)
+  reversals       LoyaltyLedger[] @relation("LoyaltyReversal")
+
+  @@index([tenantId, userId, createdAt])
+  @@index([tenantId, bookingId, entryType])
+  @@map("loyalty_ledgers")
 }

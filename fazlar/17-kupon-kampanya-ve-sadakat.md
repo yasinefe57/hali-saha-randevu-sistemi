@@ -12,14 +12,14 @@
 - İlgili mimari karar: `docs/architecture/decisions/0006-kupon-ve-sadakat-puani-hesaplama-yaklasimi.md`.
 
 ## Görevler
-- [ ] `Campaign`, `Coupon`, `CouponRedemption` ve append-only `LoyaltyLedger` tablolarını `tenant_id`, unique/check constraint'ler, indeksler ve `LoyaltyLedger` mutasyon engelleyici trigger ile migration olarak ekle.
-- [ ] İşletme yöneticileri için kupon/kampanya oluşturma, düzenleme, pasife alma ve kullanım raporu API/ekranlarını ekle; her istekte kimlik doğrulama, yetki ve `tenant_id` kontrolü uygula.
-- [ ] Kupon ve kampanya doğrulama ile fiyat hesaplama motorunu sunucu tarafında kur: geçerlilik tarihi (UTC), işletme saati (`Europe/Istanbul`), gün/saat/saha kısıtı, minimum tutar ve indirim tavanını doğrula; istemciden gelen indirim tutarını yok sayıp tüm tutarları kuruş cinsinden yeniden hesapla.
-- [ ] Kupon toplam ve kullanıcı başı limitlerini eşzamanlı isteklerde transaction + satır kilidi (`FOR UPDATE`) ve DB check constraint ile koru; süresi dolan (`EXPIRED`) veya iptal edilen rezervasyonlarda `CouponRedemption` durumunu `RELEASED` yapıp kullanım hakkını doğru yönet.
-- [ ] İndirimin Faz 6 kapora ve iade akışına etkisini uygula: kapora indirimli net tutar üzerinden hesaplanır, sabit kapora net tutarı aşamaz ve iade tutarı fiilen tahsil edilen kuruş tutarını geçemez.
-- [ ] Sadakat puanı akışını ekle: rezervasyon `COMPLETED` durumuna geçtiğinde idempotent biçimde `LoyaltyLedger` üzerine `EARN` (`+`) kaydı yaz; iptal veya iade durumunda mevcut kaydı değiştirmeden `REVERSAL` (`-`) ters kaydı ile puanı geri al.
-- [ ] Müşteri ekranında işletme bazlı puan bakiyesi (`SUM(points_delta)`) ve hareket geçmişini, admin panelinde kupon performans ve puan raporlarını sun; kritik admin düzeltmelerini `AuditLog`'a yaz.
-- [ ] Eşzamanlı kupon limiti yarışı, süresi dolmuş/kapsam dışı kupon API reddi, iade sonrası puan geri alma, ledger bakiye tutarlılığı ve tenant izolasyonu için entegrasyon testleri yaz.
+- [x] `Campaign`, `Coupon`, `CouponRedemption` ve append-only `LoyaltyLedger` tablolarını `tenant_id`, unique/check constraint'ler, indeksler ve `LoyaltyLedger` mutasyon engelleyici trigger ile migration olarak ekle.
+- [x] İşletme yöneticileri için kupon/kampanya oluşturma, düzenleme, pasife alma ve kullanım raporu API/ekranlarını ekle; her istekte kimlik doğrulama, yetki ve `tenant_id` kontrolü uygula.
+- [x] Kupon ve kampanya doğrulama ile fiyat hesaplama motorunu sunucu tarafında kur: geçerlilik tarihi (UTC), işletme saati (`Europe/Istanbul`), gün/saat/saha kısıtı, minimum tutar ve indirim tavanını doğrula; istemciden gelen indirim tutarını yok sayıp tüm tutarları kuruş cinsinden yeniden hesapla.
+- [x] Kupon toplam ve kullanıcı başı limitlerini eşzamanlı isteklerde transaction + satır kilidi (`FOR UPDATE`) ve DB check constraint ile koru; süresi dolan (`EXPIRED`) veya iptal edilen rezervasyonlarda `CouponRedemption` durumunu `RELEASED` yapıp kullanım hakkını doğru yönet.
+- [x] İndirimin Faz 6 kapora ve iade akışına etkisini uygula: kapora indirimli net tutar üzerinden hesaplanır, sabit kapora net tutarı aşamaz ve iade tutarı fiilen tahsil edilen kuruş tutarını geçemez.
+- [x] Sadakat puanı akışını ekle: rezervasyon `COMPLETED` durumuna geçtiğinde idempotent biçimde `LoyaltyLedger` üzerine `EARN` (`+`) kaydı yaz; iptal veya iade durumunda mevcut kaydı değiştirmeden `REVERSAL` (`-`) ters kaydı ile puanı geri al.
+- [x] Müşteri ekranında işletme bazlı puan bakiyesi (`SUM(points_delta)`) ve hareket geçmişini, admin panelinde kupon performans ve puan raporlarını sun; kritik admin düzeltmelerini `AuditLog`'a yaz.
+- [x] Eşzamanlı kupon limiti yarışı, süresi dolmuş/kapsam dışı kupon API reddi, iade sonrası puan geri alma, ledger bakiye tutarlılığı ve tenant izolasyonu için entegrasyon testleri yaz.
 
 ## Kabul kriterleri
 - Kuponun toplam ve kullanıcı başı kullanım limiti eşzamanlı isteklerde kesinlikle aşılmıyor.
