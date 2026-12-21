@@ -180,72 +180,106 @@ export default function PlatformAdminPage() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl space-y-8 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
+    <main className="page-shell" style={{ maxWidth: 1120, display: "grid", gap: "1.5rem" }}>
+      <header
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "flex-start",
+          justifyContent: "space-between",
+          gap: "1rem",
+          paddingBottom: "1rem",
+          borderBottom: "1px solid var(--border-subtle)",
+        }}
+      >
         <div>
-          <h1 className="text-2xl font-bold">Platform Yönetimi</h1>
-          <p className="text-sm text-slate-600">
+          <div className="section-eyebrow">Süper Yönetici</div>
+          <h1 style={{ margin: "0 0 0.35rem", fontSize: "1.9rem" }}>Platform Yönetimi</h1>
+          <p style={{ margin: 0, fontSize: "0.94rem", color: "var(--text-muted)" }}>
             İşletme oluşturma/askıya alma, kullanıcı yönetimi, platform ayarları ve sistem sağlığı
           </p>
         </div>
-        <div className="flex gap-3 text-sm">
-          <Link href="/yonetim/isletme" className="rounded border px-3 py-1.5 hover:bg-slate-50">
+        <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+          <Link href="/yonetim/isletme" className="btn btn-secondary">
             İşletme Paneli
           </Link>
-          <Link href="/" className="rounded border px-3 py-1.5 hover:bg-slate-50">
+          <Link href="/" className="btn btn-secondary">
             Ana Sayfa
           </Link>
         </div>
       </header>
 
       {error && (
-        <div className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">
+        <div role="alert" className="alert-error" style={{ marginBottom: 0 }}>
           {error}
         </div>
       )}
       {message && (
-        <div className="rounded border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-700">
+        <div role="status" className="alert-success" style={{ marginBottom: 0 }}>
           {message}
         </div>
       )}
 
       {loading ? (
-        <p className="text-sm text-slate-500">Yükleniyor...</p>
+        <div className="glass-card" style={{ padding: "1.5rem", color: "var(--text-muted)" }}>
+          Yükleniyor...
+        </div>
       ) : (
         <>
           {metrics && (
-            <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div className="rounded border p-4">
-                <h2 className="text-xs font-semibold uppercase text-slate-500">İşletmeler</h2>
-                <p className="mt-1 text-2xl font-bold">{metrics.tenants.total}</p>
-                <p className="text-xs text-slate-600">
+            <section className="stats-grid" style={{ margin: 0 }}>
+              <div className="glass-card" style={{ padding: "1.2rem" }}>
+                <h2 style={{ margin: 0, fontSize: "0.78rem", textTransform: "uppercase", color: "var(--text-muted)" }}>
+                  İşletmeler
+                </h2>
+                <p className="tabular-nums" style={{ margin: "0.35rem 0 0.25rem", fontSize: "1.75rem", fontWeight: 800, color: "var(--text-strong)" }}>
+                  {metrics.tenants.total}
+                </p>
+                <p className="tabular-nums" style={{ margin: 0, fontSize: "0.82rem", color: "var(--text-secondary)" }}>
                   Aktif: {metrics.tenants.active} · Askıda: {metrics.tenants.suspended}
                 </p>
               </div>
-              <div className="rounded border p-4">
-                <h2 className="text-xs font-semibold uppercase text-slate-500">Kullanıcılar</h2>
-                <p className="mt-1 text-2xl font-bold">{metrics.users.total}</p>
-                <p className="text-xs text-slate-600">
+              <div className="glass-card" style={{ padding: "1.2rem" }}>
+                <h2 style={{ margin: 0, fontSize: "0.78rem", textTransform: "uppercase", color: "var(--text-muted)" }}>
+                  Kullanıcılar
+                </h2>
+                <p className="tabular-nums" style={{ margin: "0.35rem 0 0.25rem", fontSize: "1.75rem", fontWeight: 800, color: "var(--text-strong)" }}>
+                  {metrics.users.total}
+                </p>
+                <p className="tabular-nums" style={{ margin: 0, fontSize: "0.82rem", color: "var(--text-secondary)" }}>
                   Aktif: {metrics.users.active} · Platform Admin: {metrics.users.platformAdmins}
                 </p>
               </div>
-              <div className="rounded border p-4">
-                <h2 className="text-xs font-semibold uppercase text-slate-500">Sistem Sağlığı</h2>
-                <p className="mt-1 text-2xl font-bold">{metrics.health.status.toUpperCase()}</p>
-                <p className="text-xs text-slate-600">Uptime: {metrics.health.uptimeSeconds}s</p>
+              <div className="glass-card" style={{ padding: "1.2rem" }}>
+                <h2 style={{ margin: 0, fontSize: "0.78rem", textTransform: "uppercase", color: "var(--text-muted)" }}>
+                  Sistem Sağlığı
+                </h2>
+                <p style={{ margin: "0.35rem 0 0.25rem", fontSize: "1.75rem", fontWeight: 800, color: "var(--primary-bright)" }}>
+                  {metrics.health.status.toUpperCase()}
+                </p>
+                <p className="tabular-nums" style={{ margin: 0, fontSize: "0.82rem", color: "var(--text-secondary)" }}>
+                  Uptime: {metrics.health.uptimeSeconds}s
+                </p>
               </div>
             </section>
           )}
 
-          <section className="rounded border p-4 space-y-4">
-            <h2 className="text-lg font-semibold">Yeni İşletme Oluştur</h2>
-            <form onSubmit={handleCreateTenant} className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+          <section className="glass-card" style={{ padding: "1.35rem" }}>
+            <h2 style={{ margin: "0 0 1rem", fontSize: "1.15rem" }}>Yeni İşletme Oluştur</h2>
+            <form
+              onSubmit={handleCreateTenant}
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+                gap: "0.75rem",
+                alignItems: "center",
+              }}
+            >
               <input
                 type="text"
                 placeholder="İşletme Adı"
                 value={newTenantName}
                 onChange={(e) => setNewTenantName(e.target.value)}
-                className="rounded border px-3 py-2 text-sm"
                 required
               />
               <input
@@ -253,7 +287,6 @@ export default function PlatformAdminPage() {
                 placeholder="slug (ör: yildiz-halisaha)"
                 value={newTenantSlug}
                 onChange={(e) => setNewTenantSlug(e.target.value)}
-                className="rounded border px-3 py-2 text-sm"
                 required
               />
               <input
@@ -261,51 +294,46 @@ export default function PlatformAdminPage() {
                 placeholder="İşlem Gerekçesi"
                 value={actionReason}
                 onChange={(e) => setActionReason(e.target.value)}
-                className="rounded border px-3 py-2 text-sm"
                 required
               />
-              <button
-                type="submit"
-                className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-              >
+              <button type="submit" className="btn btn-primary">
                 Oluştur
               </button>
             </form>
           </section>
 
-          <section className="rounded border p-4 space-y-3">
-            <h2 className="text-lg font-semibold">İşletmeler</h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="py-2">Ad</th>
-                    <th className="py-2">Slug</th>
-                    <th className="py-2">Durum</th>
-                    <th className="py-2 text-right">İşlem</th>
+          <section className="glass-card" style={{ padding: "1.35rem" }}>
+            <h2 style={{ margin: "0 0 1rem", fontSize: "1.15rem" }}>İşletmeler</h2>
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "0.9rem" }}>
+                <thead>
+                  <tr style={{ borderBottom: "1px solid var(--border)", color: "var(--text-muted)", fontSize: "0.78rem", textTransform: "uppercase" }}>
+                    <th style={{ padding: "0.6rem 0.5rem" }}>Ad</th>
+                    <th style={{ padding: "0.6rem 0.5rem" }}>Slug</th>
+                    <th style={{ padding: "0.6rem 0.5rem" }}>Durum</th>
+                    <th style={{ padding: "0.6rem 0.5rem", textAlign: "right" }}>İşlem</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y">
+                <tbody>
                   {tenants.map((t) => (
-                    <tr key={t.id}>
-                      <td className="py-2 font-medium">{t.name}</td>
-                      <td className="py-2 text-slate-600">{t.slug}</td>
-                      <td className="py-2">
-                        <span
-                          className={`rounded px-2 py-0.5 text-xs ${
-                            t.isActive
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-amber-100 text-amber-800"
-                          }`}
-                        >
+                    <tr key={t.id} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+                      <td style={{ padding: "0.65rem 0.5rem", fontWeight: 600, color: "var(--text-strong)" }}>
+                        {t.name}
+                      </td>
+                      <td className="font-mono" style={{ padding: "0.65rem 0.5rem", color: "var(--text-secondary)", fontSize: "0.84rem" }}>
+                        {t.slug}
+                      </td>
+                      <td style={{ padding: "0.65rem 0.5rem" }}>
+                        <span className={`ui-badge ${t.isActive ? "ui-badge-emerald" : "ui-badge-amber"}`}>
                           {t.isActive ? "Aktif" : "Askıda"}
                         </span>
                       </td>
-                      <td className="py-2 text-right">
+                      <td style={{ padding: "0.65rem 0.5rem", textAlign: "right" }}>
                         <button
                           type="button"
                           onClick={() => void toggleTenantStatus(t)}
-                          className="rounded border px-3 py-1 text-xs hover:bg-slate-50"
+                          className="btn btn-secondary"
+                          style={{ padding: "0.35rem 0.75rem", fontSize: "0.8rem" }}
                         >
                           {t.isActive ? "Askıya Al" : "Aktifleştir"}
                         </button>
@@ -317,31 +345,42 @@ export default function PlatformAdminPage() {
             </div>
           </section>
 
-          <section className="rounded border p-4 space-y-3">
-            <h2 className="text-lg font-semibold">Kullanıcılar</h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="py-2">Ad Soyad</th>
-                    <th className="py-2">E-posta</th>
-                    <th className="py-2">Sistem Rolü</th>
-                    <th className="py-2">Durum</th>
-                    <th className="py-2 text-right">İşlem</th>
+          <section className="glass-card" style={{ padding: "1.35rem" }}>
+            <h2 style={{ margin: "0 0 1rem", fontSize: "1.15rem" }}>Kullanıcılar</h2>
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "0.9rem" }}>
+                <thead>
+                  <tr style={{ borderBottom: "1px solid var(--border)", color: "var(--text-muted)", fontSize: "0.78rem", textTransform: "uppercase" }}>
+                    <th style={{ padding: "0.6rem 0.5rem" }}>Ad Soyad</th>
+                    <th style={{ padding: "0.6rem 0.5rem" }}>E-posta</th>
+                    <th style={{ padding: "0.6rem 0.5rem" }}>Sistem Rolü</th>
+                    <th style={{ padding: "0.6rem 0.5rem" }}>Durum</th>
+                    <th style={{ padding: "0.6rem 0.5rem", textAlign: "right" }}>İşlem</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y">
+                <tbody>
                   {users.map((u) => (
-                    <tr key={u.id}>
-                      <td className="py-2 font-medium">{u.fullName}</td>
-                      <td className="py-2 text-slate-600">{u.email}</td>
-                      <td className="py-2">{u.systemRole}</td>
-                      <td className="py-2">{u.isActive ? "Aktif" : "Pasif"}</td>
-                      <td className="py-2 text-right">
+                    <tr key={u.id} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+                      <td style={{ padding: "0.65rem 0.5rem", fontWeight: 600, color: "var(--text-strong)" }}>
+                        {u.fullName}
+                      </td>
+                      <td style={{ padding: "0.65rem 0.5rem", color: "var(--text-secondary)" }}>
+                        {u.email}
+                      </td>
+                      <td className="font-mono" style={{ padding: "0.65rem 0.5rem", fontSize: "0.82rem" }}>
+                        {u.systemRole}
+                      </td>
+                      <td style={{ padding: "0.65rem 0.5rem" }}>
+                        <span className={`ui-badge ${u.isActive ? "ui-badge-emerald" : "ui-badge-neutral"}`}>
+                          {u.isActive ? "Aktif" : "Pasif"}
+                        </span>
+                      </td>
+                      <td style={{ padding: "0.65rem 0.5rem", textAlign: "right" }}>
                         <button
                           type="button"
                           onClick={() => void toggleUserActive(u)}
-                          className="rounded border px-3 py-1 text-xs hover:bg-slate-50"
+                          className="btn btn-secondary"
+                          style={{ padding: "0.35rem 0.75rem", fontSize: "0.8rem" }}
                         >
                           {u.isActive ? "Pasifleştir" : "Aktifleştir"}
                         </button>
@@ -354,10 +393,17 @@ export default function PlatformAdminPage() {
           </section>
 
           {settings && (
-            <section className="rounded border p-4 space-y-4">
-              <h2 className="text-lg font-semibold">Platform Ayarları</h2>
-              <form onSubmit={handleSaveSettings} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <label className="flex items-center gap-2 text-sm">
+            <section className="glass-card" style={{ padding: "1.35rem" }}>
+              <h2 style={{ margin: "0 0 1rem", fontSize: "1.15rem" }}>Platform Ayarları</h2>
+              <form
+                onSubmit={handleSaveSettings}
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+                  gap: "1rem",
+                }}
+              >
+                <label style={{ display: "flex", alignItems: "center", gap: "0.55rem", fontSize: "0.9rem", color: "var(--text-secondary)" }}>
                   <input
                     type="checkbox"
                     checked={settings.maintenanceMode}
@@ -367,7 +413,7 @@ export default function PlatformAdminPage() {
                   />
                   Bakım Modu
                 </label>
-                <label className="flex items-center gap-2 text-sm">
+                <label style={{ display: "flex", alignItems: "center", gap: "0.55rem", fontSize: "0.9rem", color: "var(--text-secondary)" }}>
                   <input
                     type="checkbox"
                     checked={settings.allowNewTenantRegistrations}
@@ -380,8 +426,8 @@ export default function PlatformAdminPage() {
                   />
                   Yeni İşletme Kayıtlarına İzin Ver
                 </label>
-                <label className="text-sm">
-                  Varsayılan Kapora (%)
+                <label className="form-field">
+                  <span className="form-label">Varsayılan Kapora (%)</span>
                   <input
                     type="number"
                     min={0}
@@ -393,11 +439,10 @@ export default function PlatformAdminPage() {
                         defaultDepositPercentage: Number(e.target.value),
                       })
                     }
-                    className="mt-1 w-full rounded border px-3 py-1.5"
                   />
                 </label>
-                <label className="text-sm">
-                  Varsayılan Ön Tutma Süresi (dk)
+                <label className="form-field">
+                  <span className="form-label">Varsayılan Ön Tutma Süresi (dk)</span>
                   <input
                     type="number"
                     min={5}
@@ -409,25 +454,20 @@ export default function PlatformAdminPage() {
                         defaultHoldMinutes: Number(e.target.value),
                       })
                     }
-                    className="mt-1 w-full rounded border px-3 py-1.5"
                   />
                 </label>
-                <label className="text-sm sm:col-span-2">
-                  Destek E-postası
+                <label className="form-field" style={{ gridColumn: "1 / -1" }}>
+                  <span className="form-label">Destek E-postası</span>
                   <input
                     type="email"
                     value={settings.platformSupportEmail}
                     onChange={(e) =>
                       setSettings({ ...settings, platformSupportEmail: e.target.value })
                     }
-                    className="mt-1 w-full rounded border px-3 py-1.5"
                   />
                 </label>
-                <div className="sm:col-span-2">
-                  <button
-                    type="submit"
-                    className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-                  >
+                <div style={{ gridColumn: "1 / -1" }}>
+                  <button type="submit" className="btn btn-primary">
                     Ayarları Kaydet
                   </button>
                 </div>

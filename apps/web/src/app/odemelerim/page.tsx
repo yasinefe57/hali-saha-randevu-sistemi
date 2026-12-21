@@ -110,26 +110,38 @@ export default function CustomerPaymentsPage() {
   }
 
   return (
-    <main style={{ maxWidth: 960, margin: "2rem auto", padding: "0 1.25rem", fontFamily: "sans-serif" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem" }}>
+    <main className="page-shell" style={{ maxWidth: 960 }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-start",
+          flexWrap: "wrap",
+          gap: "1rem",
+        }}
+      >
         <div>
-          <h1 style={{ margin: 0 }}>Ödeme Geçmişim ve Makbuzlar</h1>
-          <p style={{ color: "#4b5563", margin: "0.35rem 0 0" }}>
+          <div className="section-eyebrow">Finans & Makbuzlar</div>
+          <h1 style={{ margin: "0 0 0.35rem", fontSize: "1.9rem" }}>Ödeme Geçmişim ve Makbuzlar</h1>
+          <p style={{ color: "var(--text-muted)", margin: 0, maxWidth: 620 }}>
             Kapora ödemelerinizi, resmi makbuz numaralarınızı, sahada ödenecek kalan bakiyeyi ve iade durumlarını izleyin.
           </p>
         </div>
-        <div style={{ display: "flex", gap: "1rem" }}>
-          <Link href="/rezervasyonlarim">Rezervasyonlarım</Link>
-          <Link href="/sahalar">Sahalar</Link>
-          <Link href="/">← Ana Sayfa</Link>
+        <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+          <Link href="/rezervasyonlarim" className="btn btn-secondary">
+            Rezervasyonlarım
+          </Link>
+          <Link href="/sahalar" className="btn btn-primary">
+            Sahalar
+          </Link>
         </div>
       </div>
 
       {errorMessage && (
-        <div role="alert" style={{ marginTop: "1rem", padding: "0.85rem", background: "#fee2e2", color: "#991b1b", borderRadius: 8 }}>
+        <div role="alert" className="alert-error" style={{ marginTop: "1.25rem", marginBottom: 0 }}>
           {errorMessage}{" "}
           {errorMessage.includes("giriş yapınız") && (
-            <Link href="/giris" style={{ fontWeight: 700, color: "#7f1d1d", marginLeft: "0.5rem" }}>
+            <Link href="/giris" style={{ fontWeight: 700, marginLeft: "0.5rem", textDecoration: "underline" }}>
               Giriş Yap →
             </Link>
           )}
@@ -137,122 +149,153 @@ export default function CustomerPaymentsPage() {
       )}
 
       {feedback && (
-        <div role="status" style={{ marginTop: "1rem", padding: "0.85rem", background: "#dcfce7", color: "#166534", borderRadius: 8 }}>
+        <div role="status" className="alert-success" style={{ marginTop: "1.25rem", marginBottom: 0 }}>
           {feedback}
         </div>
       )}
 
       <div style={{ marginTop: "1.5rem" }}>
         {loading ? (
-          <p>Ödeme kayıtları yükleniyor...</p>
+          <div className="glass-card" style={{ padding: "1.5rem", color: "var(--text-muted)" }}>
+            Ödeme kayıtları yükleniyor...
+          </div>
         ) : items.length === 0 ? (
-          <div style={{ padding: "1.5rem", border: "1px solid #e5e7eb", borderRadius: 8, background: "#f9fafb" }}>
-            Henüz kayıtlı bir kapora ödemeniz bulunmuyor.
+          <div className="glass-card" style={{ padding: "2rem", textAlign: "center" }}>
+            <p style={{ margin: "0 0 1rem", color: "var(--text-muted)" }}>
+              Henüz kayıtlı bir kapora ödemeniz bulunmuyor.
+            </p>
+            <Link href="/sahalar" className="btn btn-primary">
+              Müsait Sahaları Keşfet
+            </Link>
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-            {items.map((item) => (
-              <article
-                key={item.bookingId}
-                style={{ border: "1px solid #d1d5db", borderRadius: 10, padding: "1.15rem", background: "#ffffff" }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem" }}>
-                  <div>
-                    <h2 style={{ margin: 0, fontSize: "1.05rem" }}>
-                      {item.pitchName} <span style={{ fontWeight: 400, color: "#6b7280" }}>— {item.tenantName} ({item.branchName})</span>
-                    </h2>
-                    <div style={{ marginTop: "0.3rem", fontSize: "0.92rem", color: "#1f2937" }}>
-                      📅 {item.businessDate} • ⏰ {item.localStartTime} – {item.localEndTime}
-                    </div>
-                    <div style={{ marginTop: "0.25rem", fontSize: "0.9rem", color: "#374151" }}>
-                      Toplam: <strong>{kurusToTlString(item.totalPriceInCents)}</strong> • Kapora:{" "}
-                      <strong>{kurusToTlString(item.depositPriceInCents)}</strong> • Sahada Kalan:{" "}
-                      <strong>{kurusToTlString(item.remainingBalanceInCents)}</strong>
-                    </div>
-                    {item.deposit?.receiptNumber && (
-                      <div style={{ marginTop: "0.25rem", fontSize: "0.86rem", color: "#166534" }}>
-                        🧾 Makbuz No: <code>{item.deposit.receiptNumber}</code>
-                        {item.deposit.paidAt
-                          ? ` • Ödeme: ${new Date(item.deposit.paidAt).toLocaleString("tr-TR", {
-                              timeZone: "Europe/Istanbul",
-                            })}`
-                          : ""}
+            {items.map((item) => {
+              const isPaid = item.deposit?.status === "SUCCESS";
+              const isRefunded = Boolean(item.deposit?.refundedAt);
+              return (
+                <article
+                  key={item.bookingId}
+                  className="glass-card"
+                  style={{ padding: "1.25rem 1.4rem" }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.85rem" }}>
+                    <div>
+                      <h2 style={{ margin: 0, fontSize: "1.1rem" }}>
+                        {item.pitchName}{" "}
+                        <span style={{ fontWeight: 400, color: "var(--text-muted)" }}>
+                          — {item.tenantName} ({item.branchName})
+                        </span>
+                      </h2>
+                      <div style={{ marginTop: "0.4rem", fontSize: "0.92rem", color: "var(--text-secondary)" }}>
+                        📅 <span className="tabular-nums">{item.businessDate}</span> • ⏰{" "}
+                        <span className="tabular-nums">
+                          {item.localStartTime} – {item.localEndTime}
+                        </span>
                       </div>
-                    )}
-                    {item.deposit?.refundedAt && (
-                      <div style={{ marginTop: "0.25rem", fontSize: "0.86rem", color: "#92400e" }}>
-                        ↩ İade Edildi: {kurusToTlString(item.deposit.refundAmountInCents)} (
-                        {item.deposit.refundReason})
+                      <div
+                        className="tabular-nums"
+                        style={{ marginTop: "0.35rem", fontSize: "0.9rem", color: "var(--text-secondary)" }}
+                      >
+                        Toplam: <strong style={{ color: "var(--text-strong)" }}>{kurusToTlString(item.totalPriceInCents)}</strong> • Kapora:{" "}
+                        <strong style={{ color: "var(--primary-bright)" }}>{kurusToTlString(item.depositPriceInCents)}</strong> • Sahada Kalan:{" "}
+                        <strong style={{ color: "var(--text-strong)" }}>{kurusToTlString(item.remainingBalanceInCents)}</strong>
                       </div>
-                    )}
+                      {item.deposit?.receiptNumber && (
+                        <div style={{ marginTop: "0.4rem", fontSize: "0.86rem", color: "var(--success-text)" }}>
+                          🧾 Makbuz No: <code className="font-mono">{item.deposit.receiptNumber}</code>
+                          {item.deposit.paidAt
+                            ? ` • Ödeme: ${new Date(item.deposit.paidAt).toLocaleString("tr-TR", {
+                                timeZone: "Europe/Istanbul",
+                              })}`
+                            : ""}
+                        </div>
+                      )}
+                      {item.deposit?.refundedAt && (
+                        <div style={{ marginTop: "0.4rem", fontSize: "0.86rem", color: "var(--accent-amber-text)" }}>
+                          ↩ İade Edildi: <span className="tabular-nums">{kurusToTlString(item.deposit.refundAmountInCents)}</span> (
+                          {item.deposit.refundReason})
+                        </div>
+                      )}
+                    </div>
+
+                    <div style={{ textAlign: "right", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "0.35rem" }}>
+                      <span
+                        className={`ui-badge ${
+                          isRefunded
+                            ? "ui-badge-amber"
+                            : isPaid
+                              ? "ui-badge-emerald"
+                              : "ui-badge-neutral"
+                        }`}
+                      >
+                        {item.deposit?.statusLabel ?? "Ödeme Kaydı"}
+                      </span>
+                      <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                        Rezervasyon: {item.bookingStatusLabel}
+                      </div>
+                    </div>
                   </div>
 
-                  <div style={{ textAlign: "right" }}>
-                    <div style={{ fontWeight: 700, fontSize: "0.88rem" }}>
-                      {item.deposit?.statusLabel ?? "Ödeme Kaydı"}
-                    </div>
-                    <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
-                      Rezervasyon: {item.bookingStatusLabel}
-                    </div>
-                  </div>
-                </div>
-
-                {item.canRefund && (
-                  <div style={{ marginTop: "0.85rem", paddingTop: "0.75rem", borderTop: "1px solid #f3f4f6", display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
-                    <input
-                      type="text"
-                      minLength={5}
-                      maxLength={300}
-                      placeholder="İade ve iptal gerekçeniz (en az 5 karakter)"
-                      value={refundReasonByBooking[item.bookingId] ?? ""}
-                      onChange={(e) =>
-                        setRefundReasonByBooking((prev) => ({
-                          ...prev,
-                          [item.bookingId]: e.target.value,
-                        }))
-                      }
-                      style={{ flex: "1 1 240px", padding: "0.45rem", borderRadius: 6, border: "1px solid #d1d5db" }}
-                    />
-                    <button
-                      type="button"
-                      disabled={submittingId === item.bookingId}
-                      onClick={() => void handleRefund(item.bookingId)}
+                  {item.canRefund && (
+                    <div
                       style={{
-                        padding: "0.45rem 0.9rem",
-                        background: "#92400e",
-                        color: "#ffffff",
-                        border: "none",
-                        borderRadius: 6,
-                        fontWeight: 600,
-                        cursor: "pointer",
+                        marginTop: "0.95rem",
+                        paddingTop: "0.85rem",
+                        borderTop: "1px solid var(--border-subtle)",
+                        display: "flex",
+                        gap: "0.65rem",
+                        flexWrap: "wrap",
+                        alignItems: "center",
                       }}
                     >
-                      Kapora İadesi İste & İptal Et
-                    </button>
-                  </div>
-                )}
+                      <input
+                        type="text"
+                        minLength={5}
+                        maxLength={300}
+                        placeholder="İade ve iptal gerekçeniz (en az 5 karakter)"
+                        value={refundReasonByBooking[item.bookingId] ?? ""}
+                        onChange={(e) =>
+                          setRefundReasonByBooking((prev) => ({
+                            ...prev,
+                            [item.bookingId]: e.target.value,
+                          }))
+                        }
+                        style={{ flex: "1 1 240px" }}
+                      />
+                      <button
+                        type="button"
+                        disabled={submittingId === item.bookingId}
+                        onClick={() => void handleRefund(item.bookingId)}
+                        className="btn btn-danger"
+                      >
+                        Kapora İadesi İste & İptal Et
+                      </button>
+                    </div>
+                  )}
 
-                {item.attempts.length > 0 && (
-                  <details style={{ marginTop: "0.7rem", fontSize: "0.82rem", color: "#4b5563" }}>
-                    <summary style={{ cursor: "pointer" }}>
-                      Ödeme Denemeleri ({item.attempts.length})
-                    </summary>
-                    <ul style={{ margin: "0.35rem 0 0", paddingLeft: "1.1rem" }}>
-                      {item.attempts.map((a) => (
-                        <li key={a.id}>
-                          {new Date(a.createdAt).toLocaleString("tr-TR", {
-                            timeZone: "Europe/Istanbul",
-                          })}{" "}
-                          — [{a.provider}] <strong>{a.statusLabel}</strong>
-                          {a.providerTxId ? ` (${a.providerTxId})` : ""}
-                          {a.errorMessage ? ` — ${a.errorMessage}` : ""}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-              </article>
-            ))}
+                  {item.attempts.length > 0 && (
+                    <details style={{ marginTop: "0.75rem", fontSize: "0.84rem", color: "var(--text-muted)" }}>
+                      <summary style={{ cursor: "pointer", fontWeight: 600, color: "var(--text-secondary)" }}>
+                        Ödeme Denemeleri ({item.attempts.length})
+                      </summary>
+                      <ul style={{ margin: "0.45rem 0 0", paddingLeft: "1.1rem", display: "grid", gap: "0.25rem" }}>
+                        {item.attempts.map((a) => (
+                          <li key={a.id}>
+                            {new Date(a.createdAt).toLocaleString("tr-TR", {
+                              timeZone: "Europe/Istanbul",
+                            })}{" "}
+                            — [{a.provider}] <strong style={{ color: "var(--text)" }}>{a.statusLabel}</strong>
+                            {a.providerTxId ? ` (${a.providerTxId})` : ""}
+                            {a.errorMessage ? ` — ${a.errorMessage}` : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </article>
+              );
+            })}
           </div>
         )}
       </div>

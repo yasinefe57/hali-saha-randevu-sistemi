@@ -1,8 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { kurusToTlString } from "@halisaha/shared";
+import {
+  Badge,
+  BoltIcon,
+  Button,
+  CalendarIcon,
+  Card,
+  CardSkeleton,
+  ClockIcon,
+  EmptyState,
+  MapPinIcon,
+  PitchIcon,
+  SearchIcon,
+  SlotGridSkeleton,
+  TicketIcon,
+} from "@/components/ui";
+import { useToast } from "@/components/providers";
+import { WeatherAdvisoryBanner } from "@/components/discover/WeatherAdvisoryBanner";
 
 interface PublicPitch {
   id: string;
@@ -103,15 +120,7 @@ const PITCH_TYPE_LABEL: Record<PublicPitch["pitchType"], string> = {
   NATURAL_GRASS: "Doğal Çim",
 };
 
-const SLOT_STYLE: Record<
-  SlotItem["status"],
-  { bg: string; border: string; badgeBg: string; badgeText: string }
-> = {
-  AVAILABLE: { bg: "#f0fdf4", border: "#86efac", badgeBg: "#166534", badgeText: "#ffffff" },
-  OCCUPIED: { bg: "#fef2f2", border: "#fca5a5", badgeBg: "#991b1b", badgeText: "#ffffff" },
-  BLACKOUT: { bg: "#fffbeb", border: "#fcd34d", badgeBg: "#92400e", badgeText: "#ffffff" },
-  CLOSED: { bg: "#f3f4f6", border: "#d1d5db", badgeBg: "#4b5563", badgeText: "#ffffff" },
-};
+const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
 
 function currentIstanbulBusinessDate(): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -149,15 +158,41 @@ function formatRemainingCountdown(expiresAtIso: string | null, nowMs: number): s
   return `${String(min).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
 }
 
+function formatFlashCountdown(startTimeUtc: string, nowMs: number): string {
+  const diffSec = Math.max(0, Math.floor((new Date(startTimeUtc).getTime() - nowMs) / 1000));
+  const hrs = Math.floor(diffSec / 3600);
+  const mins = Math.floor((diffSec % 3600) / 60);
+  const secs = diffSec % 60;
+  return `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function isFlashDealSlot(slot: SlotItem, nowMs: number): boolean {
+  if (!slot.isBookable || slot.status !== "AVAILABLE") return false;
+  const diff = new Date(slot.startTimeUtc).getTime() - nowMs;
+  return diff > 0 && diff <= THREE_HOURS_MS;
+}
+
+function isPeakHourSlot(slot: SlotItem): boolean {
+  const hour = Number(slot.localStartTime.split(":")[0] ?? "0");
+  return (hour >= 19 && hour <= 23) || slot.isNightTariff;
+}
+
 export default function PublicVenuesPage() {
+  const toast = useToast();
+
   const [venues, setVenues] = useState<PublicVenueSummary[]>([]);
   const [selectedSlug, setSelectedSlug] = useState<string>("");
   const [selectedBranchId, setSelectedBranchId] = useState<string>("");
   const [selectedDate, setSelectedDate] = useState<string>(() => currentIstanbulBusinessDate());
+  const [pitchTypeFilter, setPitchTypeFilter] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState<string>("");
   const [viewMode, setViewMode] = useState<"day" | "week">("day");
-  const [onlyAvailable, setOnlyAvailable] = useState<boolean>(true);
+  const [onlyAvailable, setOnlyAvailable] = useState<boolean>(false);
+  const [onlyFlashDeals, setOnlyFlashDeals] = useState<boolean>(false);
+
   const [schedules, setSchedules] = useState<PitchSchedule[]>([]);
   const [loading, setLoading] = useState(true);
+  const [venuesLoaded, setVenuesLoaded] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -167,13 +202,31 @@ export default function PublicVenuesPage() {
   const [submittingAction, setSubmittingAction] = useState<boolean>(false);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
 
+  // Apply URL query parameters on mount (from HomeQuickSearch or FlashDealsStrip)
   useEffect(() => {
-    if (!activeHold) return;
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get("q");
+    const date = params.get("date");
+    const type = params.get("type");
+    const flash = params.get("flash");
+
+    if (q) setSearchQuery(q);
+    if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) setSelectedDate(date);
+    if (type) setPitchTypeFilter(type);
+    if (flash === "1") {
+      setOnlyAvailable(true);
+      setOnlyFlashDeals(true);
+    }
+  }, []);
+
+  // Tick every second for Hold countdown & <3h Flash Deal countdowns
+  useEffect(() => {
     const timer = setInterval(() => {
       setNowTick(Date.now());
     }, 1000);
     return () => clearInterval(timer);
-  }, [activeHold]);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -185,12 +238,17 @@ export default function PublicVenuesPage() {
           error?: { message?: string };
         };
         if (!res.ok) {
-          if (active) setErrorMessage(json.error?.message ?? "Tesisler yüklenemedi.");
+          if (active) {
+            setErrorMessage(json.error?.message ?? "Tesisler yüklenemedi.");
+            setLoading(false);
+            setVenuesLoaded(true);
+          }
           return;
         }
         const list = json.data?.venues ?? [];
         if (active) {
           setVenues(list);
+          setVenuesLoaded(true);
           if (list[0]) {
             setSelectedSlug(list[0].tenant.slug);
           } else {
@@ -198,7 +256,11 @@ export default function PublicVenuesPage() {
           }
         }
       } catch {
-        if (active) setErrorMessage("Sunucuya bağlanılamadı.");
+        if (active) {
+          setErrorMessage("Sunucuya bağlanılamadı.");
+          setLoading(false);
+          setVenuesLoaded(true);
+        }
       }
     }
     void loadVenues();
@@ -206,6 +268,32 @@ export default function PublicVenuesPage() {
       active = false;
     };
   }, []);
+
+  const filteredVenues = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return venues;
+    return venues.filter((v) => {
+      const haystack = [
+        v.tenant.name,
+        v.tenant.city ?? "",
+        v.tenant.district ?? "",
+        v.tenant.address ?? "",
+        ...v.branches.map((b) => `${b.name} ${b.district} ${b.city}`),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [venues, searchQuery]);
+
+  // If search narrows venues and current slug isn't in filtered list, select the first match
+  useEffect(() => {
+    if (filteredVenues.length === 0) return;
+    if (!filteredVenues.some((v) => v.tenant.slug === selectedSlug)) {
+      setSelectedSlug(filteredVenues[0]!.tenant.slug);
+      setSelectedBranchId("");
+    }
+  }, [filteredVenues, selectedSlug]);
 
   const loadSchedule = useCallback(async () => {
     if (!selectedSlug) return;
@@ -240,12 +328,13 @@ export default function PublicVenuesPage() {
     if (nowTick >= new Date(activeHold.holdExpiresAt).getTime()) {
       setActiveHold(null);
       setBookingNotes("");
-      setErrorMessage(
-        "Geçici slot kilidinizin süresi doldu ve saat yeniden müsait hale geldi. Devam etmek için lütfen tekrar saat seçiniz."
-      );
+      const msg =
+        "Geçici slot kilidinizin süresi doldu ve saat yeniden müsait hale geldi. Devam etmek için lütfen tekrar saat seçiniz.";
+      setErrorMessage(msg);
+      toast.warning("Slot kilidi süresi doldu", "Saat yeniden müsait duruma geçti.");
       void loadSchedule();
     }
-  }, [activeHold, nowTick, loadSchedule]);
+  }, [activeHold, nowTick, loadSchedule, toast]);
 
   async function handleHoldSlot(slot: SlotItem) {
     setErrorMessage(null);
@@ -268,20 +357,26 @@ export default function PublicVenuesPage() {
       };
 
       if (!res.ok || !json.data?.booking) {
-        if (res.status === 401) {
-          setErrorMessage("Slot tutmak ve rezervasyon yapmak için önce müşteri hesabınızla giriş yapmalısınız.");
-        } else {
-          setErrorMessage(json.error?.message ?? "Slot kilitlenemedi.");
-        }
+        const msg =
+          res.status === 401
+            ? "Slot tutmak ve rezervasyon yapmak için önce müşteri hesabınızla giriş yapmalısınız."
+            : (json.error?.message ?? "Slot kilitlenemedi.");
+        setErrorMessage(msg);
+        toast.error("Slot kilitlenemedi", msg);
         await loadSchedule();
         return;
       }
 
       setActiveHold(json.data.booking);
       setNowTick(Date.now());
+      toast.success(
+        "Slot geçici olarak kilitlendi!",
+        `${json.data.booking.pitchName} · ${json.data.booking.localStartTime}–${json.data.booking.localEndTime}`
+      );
       await loadSchedule();
     } catch {
       setErrorMessage("Slot kilitleme isteği sırasında bağlantı hatası oluştu.");
+      toast.error("Bağlantı hatası", "Slot kilitleme isteği tamamlanamadı.");
     } finally {
       setSubmittingAction(false);
     }
@@ -307,7 +402,9 @@ export default function PublicVenuesPage() {
       };
 
       if (!res.ok || !json.data?.booking) {
-        setErrorMessage(json.error?.message ?? "Rezervasyon onaylanamadı.");
+        const msg = json.error?.message ?? "Rezervasyon onaylanamadı.";
+        setErrorMessage(msg);
+        toast.error("Onaylanamadı", msg);
         setActiveHold(null);
         await loadSchedule();
         return;
@@ -316,12 +413,13 @@ export default function PublicVenuesPage() {
       const confirmedBooking = json.data.booking;
       setActiveHold(null);
       setBookingNotes("");
-      setSuccessMessage(
-        `Rezervasyonunuz "${confirmedBooking.statusLabel}" durumuna alındı (${confirmedBooking.businessDate} ${confirmedBooking.localStartTime}–${confirmedBooking.localEndTime}). Detayları Rezervasyonlarım sayfasından takip edebilirsiniz.`
-      );
+      const okText = `Rezervasyonunuz "${confirmedBooking.statusLabel}" durumuna alındı (${confirmedBooking.businessDate} ${confirmedBooking.localStartTime}–${confirmedBooking.localEndTime}).`;
+      setSuccessMessage(okText);
+      toast.success("Rezervasyon oluşturuldu", "Kapora adımını Maçlarım sayfasından tamamlayabilirsiniz.");
       await loadSchedule();
     } catch {
       setErrorMessage("Rezervasyon onaylanırken bağlantı hatası oluştu.");
+      toast.error("Bağlantı hatası", "Rezervasyon onaylanamadı.");
     } finally {
       setSubmittingAction(false);
     }
@@ -338,9 +436,11 @@ export default function PublicVenuesPage() {
       });
       setActiveHold(null);
       setBookingNotes("");
+      toast.info("Kilit serbest bırakıldı", "Slot tekrar müsait duruma geçti.");
       await loadSchedule();
     } catch {
       setErrorMessage("Geçici kilit serbest bırakılamadı.");
+      toast.error("Hata", "Geçici kilit serbest bırakılamadı.");
     } finally {
       setSubmittingAction(false);
     }
@@ -367,186 +467,181 @@ export default function PublicVenuesPage() {
       };
 
       if (!res.ok || !json.data?.entry) {
-        if (res.status === 401) {
-          setErrorMessage("Bekleme listesine katılmak için önce müşteri hesabınızla giriş yapmalısınız.");
-        } else {
-          setErrorMessage(json.error?.message ?? "Bekleme listesine katılınamadı.");
-        }
+        const msg =
+          res.status === 401
+            ? "Bekleme listesine katılmak için önce müşteri hesabınızla giriş yapmalısınız."
+            : (json.error?.message ?? "Bekleme listesine katılınamadı.");
+        setErrorMessage(msg);
+        toast.error("Bekleme listesi hatası", msg);
         await loadSchedule();
         return;
       }
 
       const pos = json.data.entry.activePosition ?? json.data.entry.queuePosition;
-      setSuccessMessage(
-        `Bekleme listesine eklendiniz (Sıranız: #${pos}). Kapora süresinde ödenmezse size ${activeVenue?.tenant.offerTimeLimitMinutes ?? 10} dakikalık özel teklif gönderilecektir.`
-      );
+      const okMsg = `Bekleme listesine eklendiniz (Sıranız: #${pos}). Kapora süresinde ödenmezse size ${activeVenue?.tenant.offerTimeLimitMinutes ?? 10} dakikalık özel teklif gönderilecektir.`;
+      setSuccessMessage(okMsg);
+      toast.success(`Yedek sıraya girildi (#${pos})`, "Slot boşalırsa anında bildirim alacaksınız.");
       await loadSchedule();
     } catch {
       setErrorMessage("Bekleme listesi isteği sırasında bağlantı hatası oluştu.");
+      toast.error("Bağlantı hatası", "Bekleme listesi isteği tamamlanamadı.");
     } finally {
       setSubmittingAction(false);
     }
   }
 
   const activeVenue = venues.find((v) => v.tenant.slug === selectedSlug);
-  const visibleSchedules = selectedBranchId
-    ? schedules.filter((s) => s.pitch.branchId === selectedBranchId)
-    : schedules;
+  const visibleSchedules = useMemo(() => {
+    return schedules.filter((s) => {
+      if (selectedBranchId && s.pitch.branchId !== selectedBranchId) return false;
+      if (pitchTypeFilter && s.pitch.pitchType !== pitchTypeFilter) return false;
+      return true;
+    });
+  }, [schedules, selectedBranchId, pitchTypeFilter]);
+
+  // Determine whether the currently visible schedules are mostly indoor for top weather banner
+  const hasAnyOutdoor = visibleSchedules.some((s) => s.pitch.pitchType !== "INDOOR_SYNTHETIC");
+  const weatherIsIndoor = visibleSchedules.length > 0 ? !hasAnyOutdoor : false;
 
   return (
-    <main style={{ maxWidth: 1100, margin: "2rem auto", padding: "0 1.25rem", fontFamily: "sans-serif" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem" }}>
+    <main className="page-shell">
+      {/* Page Header */}
+      <div className="section-header" style={{ marginBottom: "1.25rem" }}>
         <div>
-          <h1 style={{ margin: 0 }}>Halı Sahalar ve Müsaitlik Takvimi</h1>
-          <p style={{ color: "#4b5563", margin: "0.35rem 0 0" }}>
-            Çalışma saatleri 12:00 – ertesi gün 05:00 (00:00 sonrası seanslar gece seansı olarak aynı futbol gününde gösterilir).
+          <div className="section-eyebrow">Keşfet &amp; Canlı Isı Haritası</div>
+          <h1 className="section-title" style={{ fontSize: "clamp(1.7rem, 3vw, 2.3rem)" }}>
+            Halı Sahalar &amp; Akıllı Zaman Çizelgesi
+          </h1>
+          <p className="section-desc">
+            12:00 – ertesi gün 05:00 kesintisiz futbol günü takvimi. Başlamasına &lt;3 saat kalan
+            boş sahalarda son dakika fırsatlarını yakalayın.
           </p>
         </div>
-        <div style={{ display: "flex", gap: "1rem", alignItems: "center" }}>
-          <Link href="/rezervasyonlarim" style={{ fontWeight: 700 }}>
-            📋 Rezervasyonlarım
+        <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap" }}>
+          <Link href="/rezervasyonlarim" className="btn btn-secondary btn-sm">
+            <TicketIcon size={15} />
+            Maçlarım &amp; Biletler
           </Link>
-          <Link href="/">← Ana Sayfa</Link>
+          <Link href="/adam-lazim" className="btn btn-ghost btn-sm">
+            Adam Lazım Radarı
+          </Link>
         </div>
       </div>
 
-      {/* Aktif Geçici Kilit (HOLD) Adımı */}
+      {/* Weather & Turf Advisory Banner */}
+      <WeatherAdvisoryBanner
+        dateStr={selectedDate}
+        hour={21}
+        isIndoor={weatherIsIndoor}
+        pitchLabel={activeVenue?.tenant.name}
+      />
+
+      {/* Active Hold Banner */}
       {activeHold && (
-        <section
-          aria-live="polite"
-          style={{
-            margin: "1.25rem 0",
-            padding: "1.1rem 1.25rem",
-            background: "#eff6ff",
-            border: "2px solid #2563eb",
-            borderRadius: 10,
-          }}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem" }}>
+        <section className="hold-banner" aria-live="polite">
+          <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "1rem", alignItems: "flex-start" }}>
             <div>
-              <strong style={{ color: "#1e3a8a", fontSize: "1.05rem" }}>
-                🔒 Seçili Slot Sizin İçin Geçici Olarak Kilitlendi (Hold)
-              </strong>
-              <div style={{ marginTop: "0.35rem", color: "#1f2937", fontSize: "0.95rem" }}>
-                <strong>{activeHold.pitchName}</strong> ({activeHold.branchName}) • 📅{" "}
-                <strong>{activeHold.businessDate}</strong> • ⏰{" "}
+              <Badge variant="sky" dot>
+                Geçici Slot Kilidi Aktif (Hold)
+              </Badge>
+              <h2 style={{ margin: "0.55rem 0 0.25rem", fontSize: "1.18rem" }}>
+                {activeHold.pitchName} <span style={{ fontWeight: 500, color: "var(--text-muted)" }}>({activeHold.branchName})</span>
+              </h2>
+              <div className="tabular-nums" style={{ fontSize: "0.94rem", color: "var(--text-secondary)" }}>
+                📅 <strong>{activeHold.businessDate}</strong> · ⏰{" "}
                 <strong>
                   {activeHold.localStartTime} – {activeHold.localEndTime}
                 </strong>
               </div>
-              <div style={{ marginTop: "0.25rem", fontSize: "0.9rem", color: "#374151" }}>
-                Toplam Maç Ücreti: <strong>{kurusToTlString(activeHold.totalPriceInCents)}</strong> • Ödenecek Kapora:{" "}
-                <strong>{kurusToTlString(activeHold.depositPriceInCents)}</strong>
+              <div className="tabular-nums" style={{ marginTop: "0.3rem", fontSize: "0.9rem", color: "var(--text-secondary)" }}>
+                Toplam Maç Ücreti: <strong style={{ color: "var(--text-strong)" }}>{kurusToTlString(activeHold.totalPriceInCents)}</strong> · Ödenecek Kapora:{" "}
+                <strong style={{ color: "var(--primary-bright)" }}>{kurusToTlString(activeHold.depositPriceInCents)}</strong>
               </div>
             </div>
+
             <div style={{ textAlign: "right" }}>
-              <div style={{ fontSize: "0.82rem", color: "#1e40af" }}>Kalan Kilit Süresi</div>
-              <div style={{ fontSize: "1.4rem", fontWeight: 800, color: "#dc2626" }}>
+              <div style={{ fontSize: "0.76rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-muted)" }}>
+                Kalan Kilit Süresi
+              </div>
+              <div className="tabular-nums font-mono" style={{ fontSize: "1.65rem", fontWeight: 800, color: "var(--danger-bright)" }}>
                 {formatRemainingCountdown(activeHold.holdExpiresAt, nowTick)}
               </div>
             </div>
           </div>
 
-          <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "center", marginTop: "0.9rem" }}>
+          <div style={{ display: "flex", gap: "0.7rem", flexWrap: "wrap", alignItems: "center", marginTop: "1rem" }}>
             <input
               type="text"
               maxLength={500}
               placeholder="Takım adı veya rezervasyon notu (isteğe bağlı)"
               value={bookingNotes}
               onChange={(e) => setBookingNotes(e.target.value)}
-              style={{ flex: "1 1 260px", padding: "0.5rem", borderRadius: 6, border: "1px solid #93c5fd" }}
+              style={{ flex: "1 1 260px" }}
             />
-            <button
-              type="button"
-              disabled={submittingAction}
+            <Button
+              variant="primary"
+              loading={submittingAction}
               onClick={() => void handleConfirmHold()}
-              style={{
-                padding: "0.55rem 1.1rem",
-                background: "#166534",
-                color: "#ffffff",
-                border: "none",
-                borderRadius: 6,
-                fontWeight: 700,
-                cursor: submittingAction ? "not-allowed" : "pointer",
-              }}
             >
               Rezervasyonu Oluştur (Kapora Adımına Geç)
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="danger"
               disabled={submittingAction}
               onClick={() => void handleReleaseHold()}
-              style={{
-                padding: "0.55rem 0.9rem",
-                background: "#ffffff",
-                color: "#991b1b",
-                border: "1px solid #fca5a5",
-                borderRadius: 6,
-                cursor: submittingAction ? "not-allowed" : "pointer",
-              }}
             >
-              Vazgeç & Kilidi Bırak
-            </button>
+              Vazgeç &amp; Kilidi Bırak
+            </Button>
           </div>
         </section>
       )}
 
-      {/* Durum Renk Rehberi */}
-      <section
-        aria-label="Takvim Durum Açıklamaları"
-        style={{
-          display: "flex",
-          gap: "1rem",
-          flexWrap: "wrap",
-          margin: "1.25rem 0",
-          padding: "0.75rem 1rem",
-          background: "#f9fafb",
-          border: "1px solid #e5e7eb",
-          borderRadius: 8,
-          fontSize: "0.9rem",
-        }}
-      >
-        <span>🟢 <strong>Müsait:</strong> Rezervasyona açık</span>
-        <span>🔴 <strong>Dolu:</strong> Aktif rezervasyon / geçici kilit</span>
-        <span>🟠 <strong>Bakım / Özel Blokaj:</strong> Geçici olarak kapalı</span>
-        <span>⚪ <strong>Kapalı / Geçmiş Saat:</strong> Çalışma saati dışı (05:00–12:00 kapalı) veya geçmiş saat</span>
-      </section>
+      {/* Filter Panel */}
+      <section className="filter-panel" aria-label="Saha ve takvim filtreleri">
+        <div className="filter-group" style={{ flex: "1 1 190px" }}>
+          <label htmlFor="venue-search">Tesis / İlçe Ara</label>
+          <div style={{ position: "relative" }}>
+            <input
+              id="venue-search"
+              type="text"
+              placeholder="Kadıköy, Arena..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              style={{ width: "100%" }}
+            />
+          </div>
+        </div>
 
-      {/* Filtre Çubuğu */}
-      <section
-        style={{
-          display: "flex",
-          gap: "1rem",
-          flexWrap: "wrap",
-          alignItems: "flex-end",
-          marginBottom: "1.5rem",
-        }}
-      >
-        <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-          <span>İşletme Seçimi</span>
+        <div className="filter-group" style={{ flex: "1 1 220px" }}>
+          <label htmlFor="venue-select">İşletme Seçimi</label>
           <select
+            id="venue-select"
             value={selectedSlug}
             onChange={(e) => {
               setSelectedSlug(e.target.value);
               setSelectedBranchId("");
             }}
-            style={{ padding: "0.5rem", minWidth: 240 }}
+            style={{ width: "100%" }}
           >
-            {venues.map((v) => (
-              <option key={v.tenant.id} value={v.tenant.slug}>
-                {v.tenant.name} {v.tenant.city ? `(${v.tenant.city})` : ""}
-              </option>
-            ))}
+            {filteredVenues.length === 0 ? (
+              <option value="">Eşleşen işletme yok</option>
+            ) : (
+              filteredVenues.map((v) => (
+                <option key={v.tenant.id} value={v.tenant.slug}>
+                  {v.tenant.name} {v.tenant.city ? `(${v.tenant.city})` : ""}
+                </option>
+              ))
+            )}
           </select>
-        </label>
+        </div>
 
         {activeVenue && activeVenue.branches.length > 1 && (
-          <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-            <span>Şube Filtresi</span>
+          <div className="filter-group">
+            <label htmlFor="branch-select">Şube Filtresi</label>
             <select
+              id="branch-select"
               value={selectedBranchId}
               onChange={(e) => setSelectedBranchId(e.target.value)}
-              style={{ padding: "0.5rem", minWidth: 190 }}
             >
               <option value="">Tüm Şubeler ({activeVenue.branches.length})</option>
               {activeVenue.branches.map((b) => (
@@ -555,78 +650,133 @@ export default function PublicVenuesPage() {
                 </option>
               ))}
             </select>
-          </label>
+          </div>
         )}
 
-        <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-          <span>Futbol Günü</span>
+        <div className="filter-group" style={{ minWidth: 155 }}>
+          <label htmlFor="pitch-type-select">Saha Tipi</label>
+          <select
+            id="pitch-type-select"
+            value={pitchTypeFilter}
+            onChange={(e) => setPitchTypeFilter(e.target.value)}
+          >
+            <option value="">Tüm Tipler</option>
+            <option value="INDOOR_SYNTHETIC">Kapalı Suni Çim</option>
+            <option value="OUTDOOR_SYNTHETIC">Açık Suni Çim</option>
+            <option value="NATURAL_GRASS">Doğal Çim</option>
+          </select>
+        </div>
+
+        <div className="filter-group" style={{ minWidth: 150 }}>
+          <label htmlFor="date-select">Futbol Günü</label>
           <input
+            id="date-select"
             type="date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
-            style={{ padding: "0.45rem" }}
           />
-        </label>
+        </div>
 
-        <div style={{ display: "flex", gap: "0.5rem" }}>
+        <div className="segmented-tabs" role="tablist" aria-label="Takvim görünümü">
           <button
             type="button"
+            role="tab"
+            aria-selected={viewMode === "day"}
+            className={`segmented-tab ${viewMode === "day" ? "segmented-tab-active" : ""}`}
             onClick={() => setViewMode("day")}
-            style={{
-              padding: "0.5rem 0.9rem",
-              cursor: "pointer",
-              fontWeight: viewMode === "day" ? 700 : 400,
-              background: viewMode === "day" ? "#111827" : "#ffffff",
-              color: viewMode === "day" ? "#ffffff" : "#111827",
-              border: "1px solid #111827",
-              borderRadius: 6,
-            }}
           >
-            Günlük Görünüm
+            Günlük
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={viewMode === "week"}
+            className={`segmented-tab ${viewMode === "week" ? "segmented-tab-active" : ""}`}
             onClick={() => setViewMode("week")}
-            style={{
-              padding: "0.5rem 0.9rem",
-              cursor: "pointer",
-              fontWeight: viewMode === "week" ? 700 : 400,
-              background: viewMode === "week" ? "#111827" : "#ffffff",
-              color: viewMode === "week" ? "#ffffff" : "#111827",
-              border: "1px solid #111827",
-              borderRadius: 6,
-            }}
           >
-            Haftalık Görünüm
+            Haftalık
           </button>
         </div>
 
-        <label
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "0.45rem",
-            padding: "0.48rem 0.75rem",
-            border: "1px solid #d1d5db",
-            borderRadius: 6,
-            background: onlyAvailable ? "#f0fdf4" : "#ffffff",
-            cursor: "pointer",
-          }}
-        >
-          <input
-            type="checkbox"
-            checked={onlyAvailable}
-            onChange={(e) => setOnlyAvailable(e.target.checked)}
-          />
-          <span style={{ fontSize: "0.9rem", fontWeight: 600 }}>Yalnızca Uygun Saatleri Göster</span>
-        </label>
+        <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap", alignItems: "center" }}>
+          <label
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.45rem",
+              padding: "0.52rem 0.8rem",
+              borderRadius: "var(--radius-sm)",
+              border: `1px solid ${onlyAvailable ? "var(--border-strong)" : "var(--border)"}`,
+              background: onlyAvailable ? "var(--primary-soft)" : "var(--surface-solid)",
+              color: onlyAvailable ? "var(--primary-bright)" : "var(--text-secondary)",
+              fontSize: "0.84rem",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={onlyAvailable}
+              onChange={(e) => setOnlyAvailable(e.target.checked)}
+            />
+            <span>Yalnızca Müsait</span>
+          </label>
+
+          <label
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.45rem",
+              padding: "0.52rem 0.8rem",
+              borderRadius: "var(--radius-sm)",
+              border: `1px solid ${onlyFlashDeals ? "rgba(245, 158, 11, 0.5)" : "var(--border)"}`,
+              background: onlyFlashDeals ? "var(--accent-amber-soft)" : "var(--surface-solid)",
+              color: onlyFlashDeals ? "var(--accent-amber-text)" : "var(--text-secondary)",
+              fontSize: "0.84rem",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={onlyFlashDeals}
+              onChange={(e) => setOnlyFlashDeals(e.target.checked)}
+            />
+            <span>⚡ Son Dakika (&lt;3s)</span>
+          </label>
+        </div>
       </section>
 
+      {/* Heatmap Legend */}
+      <section className="heatmap-legend" aria-label="Isı haritası durum açıklamaları">
+        <span className="heatmap-legend-item">
+          <span className="heatmap-swatch heatmap-swatch-available" />
+          <strong>Müsait:</strong> Anında kilitlenebilir
+        </span>
+        <span className="heatmap-legend-item">
+          <span className="heatmap-swatch heatmap-swatch-peak" />
+          <strong>Yoğun Saat (19:00–23:00):</strong> Yüksek talep
+        </span>
+        <span className="heatmap-legend-item">
+          <span className="heatmap-swatch heatmap-swatch-flash" />
+          <strong>Son Dakika Fırsatı (&lt;3 Saat):</strong> Hızlı rezervasyon
+        </span>
+        <span className="heatmap-legend-item">
+          <span className="heatmap-swatch heatmap-swatch-occupied" />
+          <strong>Dolu:</strong> Revize ise yedek sıraya girilebilir
+        </span>
+        <span className="heatmap-legend-item">
+          <span className="heatmap-swatch heatmap-swatch-blackout" />
+          <strong>Bakım / Kapalı:</strong> 05:00–12:00 veya geçmiş
+        </span>
+      </section>
+
+      {/* Inline Feedback Alerts */}
       {errorMessage && (
-        <div role="alert" style={{ padding: "0.75rem 1rem", background: "#fee2e2", color: "#991b1b", borderRadius: 8, marginBottom: "1rem" }}>
+        <div role="alert" className="alert-error">
           {errorMessage}{" "}
           {errorMessage.includes("giriş yapmalısınız") && (
-            <Link href="/giris" style={{ fontWeight: 700, color: "#7f1d1d", marginLeft: "0.5rem" }}>
+            <Link href="/giris" style={{ fontWeight: 700, textDecoration: "underline", marginLeft: "0.4rem" }}>
               Giriş Yap →
             </Link>
           )}
@@ -634,237 +784,316 @@ export default function PublicVenuesPage() {
       )}
 
       {successMessage && (
-        <div role="status" style={{ padding: "0.85rem 1rem", background: "#dcfce7", color: "#166534", borderRadius: 8, marginBottom: "1rem" }}>
+        <div role="status" className="alert-success">
           {successMessage}{" "}
-          <Link href="/rezervasyonlarim" style={{ fontWeight: 700, color: "#14532d", marginLeft: "0.5rem" }}>
-            Rezervasyonlarıma Git →
+          <Link href="/rezervasyonlarim" style={{ fontWeight: 700, textDecoration: "underline", marginLeft: "0.4rem" }}>
+            Maçlarıma Git →
           </Link>
         </div>
       )}
 
+      {/* Selected Venue Summary Card */}
       {activeVenue && (
-        <section
-          style={{
-            padding: "1rem",
-            border: "1px solid #e5e7eb",
-            borderRadius: 8,
-            marginBottom: "1.5rem",
-            background: "#ffffff",
-          }}
-        >
-          <h2 style={{ margin: "0 0 0.35rem" }}>{activeVenue.tenant.name}</h2>
-          {activeVenue.tenant.description && <p style={{ margin: "0 0 0.5rem", color: "#374151" }}>{activeVenue.tenant.description}</p>}
-          <div style={{ fontSize: "0.9rem", color: "#4b5563" }}>
-            📍 {activeVenue.tenant.address ?? ""} {activeVenue.tenant.district ?? ""} / {activeVenue.tenant.city ?? ""}{" "}
-            {activeVenue.tenant.contactPhone ? `• ☎ ${activeVenue.tenant.contactPhone}` : ""}
+        <Card variant="bento" style={{ marginBottom: "1.5rem" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "1rem", alignItems: "flex-start" }}>
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
+                <h2 style={{ margin: 0, fontSize: "1.3rem" }}>{activeVenue.tenant.name}</h2>
+                <Badge variant="emerald">
+                  {activeVenue.pitches.length} Saha · {activeVenue.branches.length} Şube
+                </Badge>
+              </div>
+              {activeVenue.tenant.description && (
+                <p style={{ margin: "0.4rem 0 0.5rem", fontSize: "0.92rem" }}>
+                  {activeVenue.tenant.description}
+                </p>
+              )}
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.85rem", fontSize: "0.86rem", color: "var(--text-muted)" }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                  <MapPinIcon size={14} />
+                  {activeVenue.tenant.address ?? ""} {activeVenue.tenant.district ?? ""} / {activeVenue.tenant.city ?? ""}
+                </span>
+                {activeVenue.tenant.contactPhone && <span>☎ {activeVenue.tenant.contactPhone}</span>}
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              <Badge variant="sky" className="tabular-nums">
+                Hold Süresi: {activeVenue.tenant.holdTimeLimitMinutes ?? 5} dk
+              </Badge>
+              <Badge variant="amber" className="tabular-nums">
+                Kapora:{" "}
+                {activeVenue.tenant.depositType === "PERCENTAGE"
+                  ? `%${activeVenue.tenant.depositValue}`
+                  : `${activeVenue.tenant.depositValue} ₺`}
+              </Badge>
+            </div>
           </div>
-        </section>
+        </Card>
       )}
 
+      {/* Schedule Content: Skeleton / EmptyState / Pitch Cards */}
       {loading ? (
-        <p>Takvim yükleniyor...</p>
+        <div style={{ display: "grid", gap: "1.25rem" }}>
+          <CardSkeleton lines={2} />
+          <SlotGridSkeleton count={8} />
+        </div>
+      ) : !venuesLoaded || venues.length === 0 ? (
+        <EmptyState
+          icon={<PitchIcon size={26} />}
+          title="Henüz listelenecek aktif halı saha bulunamadı"
+          description="Sistemde kayıtlı aktif bir tesis bulunmuyor. Tesis sahibiyseniz işletme panelinden ilk sahanızı ekleyebilirsiniz."
+          action={
+            <Link href="/yonetim/isletme" className="btn btn-primary btn-sm">
+              İşletme Paneline Git
+            </Link>
+          }
+        />
       ) : visibleSchedules.length === 0 ? (
-        <p>Gösterilecek aktif saha bulunamadı.</p>
+        <EmptyState
+          icon={<SearchIcon size={24} />}
+          title="Seçilen filtrelere uygun saha bulunamadı"
+          description="Saha tipi, şube veya arama filtresini temizleyerek tüm aktif sahaları görüntüleyebilirsiniz."
+          action={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setSearchQuery("");
+                setSelectedBranchId("");
+                setPitchTypeFilter("");
+                setOnlyAvailable(false);
+                setOnlyFlashDeals(false);
+              }}
+            >
+              Filtreleri Temizle
+            </Button>
+          }
+        />
       ) : (
-        visibleSchedules.map(({ pitch, branchName, days }) => (
-          <section
-            key={pitch.id}
-            style={{
-              border: "1px solid #d1d5db",
-              borderRadius: 10,
-              padding: "1.25rem",
-              marginBottom: "1.75rem",
-              background: "#ffffff",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "1rem" }}>
-              <div>
-                <h3 style={{ margin: 0 }}>
-                  {pitch.name} <span style={{ fontWeight: 400, color: "#6b7280" }}>— {branchName}</span>
-                </h3>
-                <p style={{ margin: "0.35rem 0", color: "#374151", fontSize: "0.95rem" }}>
-                  {PITCH_TYPE_LABEL[pitch.pitchType]} • Kapasite: {pitch.capacity} Kişi ({Math.floor(pitch.capacity / 2)}v{Math.floor(pitch.capacity / 2)})
-                  {pitch.dimensions ? ` • Ölçü: ${pitch.dimensions}` : ""}
-                  {pitch.hasLighting ? " • 💡 Aydınlatmalı" : ""}
-                </p>
-                {pitch.description && <p style={{ margin: "0.35rem 0", color: "#4b5563", fontSize: "0.9rem" }}>{pitch.description}</p>}
-                {pitch.features.length > 0 && (
-                  <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
-                    {pitch.features.map((feat) => (
-                      <span
-                        key={feat}
-                        style={{
-                          background: "#eff6ff",
-                          color: "#1e40af",
-                          padding: "0.2rem 0.55rem",
-                          borderRadius: 999,
-                          fontSize: "0.8rem",
-                        }}
-                      >
-                        {feat}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-              {pitch.photoUrls[0] && (
-                /* eslint-disable-next-line @next/next/no-img-element -- Harici işletme görsel URL'leri çalışma zamanında dinamiktir */
-                <img
-                  src={pitch.photoUrls[0]}
-                  alt={pitch.name}
-                  loading="lazy"
-                  style={{ width: 160, height: 100, objectFit: "cover", borderRadius: 8 }}
-                />
-              )}
-            </div>
+        <div style={{ display: "grid", gap: "1.5rem" }}>
+          {visibleSchedules.map(({ pitch, branchName, days }) => {
+            const isIndoor = pitch.pitchType === "INDOOR_SYNTHETIC";
 
-            {days.map((day) => {
-              const displayedSlots = onlyAvailable
-                ? day.slots.filter((s) => s.isBookable && s.status === "AVAILABLE")
-                : day.slots;
-
-              return (
-                <div key={day.businessDate} style={{ marginTop: "1.25rem" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.6rem" }}>
-                    <strong>📅 {day.businessDate}</strong>
-                    <span style={{ fontSize: "0.85rem", color: day.isDayClosed ? "#991b1b" : "#065f46" }}>
-                      {day.isDayClosed
-                        ? "Tesis Bu Gün Kapalı"
-                        : `Açık Saatler: ${day.openTime} – ${day.closeTime}${isNextDayCloseTime(day.closeTime) ? " (Ertesi Gün)" : ""}`}
-                    </span>
+            return (
+              <Card key={pitch.id} variant="bento" padding="lg">
+                {/* Pitch Header */}
+                <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "1rem", paddingBottom: "1rem", borderBottom: "1px solid var(--border)" }}>
+                  <div style={{ flex: "1 1 320px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
+                      <h3 style={{ margin: 0, fontSize: "1.22rem" }}>{pitch.name}</h3>
+                      <Badge variant={isIndoor ? "sky" : "emerald"}>
+                        {PITCH_TYPE_LABEL[pitch.pitchType]}
+                      </Badge>
+                      <Badge variant="neutral" className="tabular-nums">
+                        {Math.floor(pitch.capacity / 2)}v{Math.floor(pitch.capacity / 2)} ({pitch.capacity} Kişi)
+                      </Badge>
+                    </div>
+                    <div style={{ marginTop: "0.35rem", fontSize: "0.88rem", color: "var(--text-muted)" }}>
+                      {branchName}
+                      {pitch.dimensions ? ` · Ölçü: ${pitch.dimensions}` : ""}
+                      {pitch.hasLighting ? " · 💡 LED Projektör" : ""}
+                    </div>
+                    {pitch.description && (
+                      <p style={{ margin: "0.45rem 0 0", fontSize: "0.9rem" }}>{pitch.description}</p>
+                    )}
+                    {pitch.features.length > 0 && (
+                      <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginTop: "0.65rem" }}>
+                        {pitch.features.map((feat) => (
+                          <Badge key={feat} variant="neutral">
+                            {feat}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
-                  {displayedSlots.length === 0 ? (
-                    <p style={{ color: "#6b7280", fontSize: "0.9rem", margin: "0.4rem 0" }}>
-                      Bu günde seçilebilir uygun seans kalmamıştır. Dolu/kapalı saatleri incelemek için &quot;Yalnızca Uygun Saatleri Göster&quot; filtresini kapatabilirsiniz.
-                    </p>
-                  ) : (
-                    <div
+                  {pitch.photoUrls[0] && (
+                    /* eslint-disable-next-line @next/next/no-img-element -- Harici işletme görsel URL'leri çalışma zamanında dinamiktir */
+                    <img
+                      src={pitch.photoUrls[0]}
+                      alt={pitch.name}
+                      loading="lazy"
                       style={{
-                        display: "grid",
-                        gridTemplateColumns: "repeat(auto-fill, minmax(185px, 1fr))",
-                        gap: "0.6rem",
+                        width: 190,
+                        height: 118,
+                        objectFit: "cover",
+                        borderRadius: "var(--radius-md)",
+                        border: "1px solid var(--border)",
                       }}
-                    >
-                      {displayedSlots.map((slot) => {
-                        const palette = SLOT_STYLE[slot.status];
-                        const isAfterMidnight =
-                          slot.localStartTime.startsWith("00:") ||
-                          slot.localStartTime.startsWith("01:") ||
-                          slot.localStartTime.startsWith("02:") ||
-                          slot.localStartTime.startsWith("03:") ||
-                          slot.localStartTime.startsWith("04:");
+                    />
+                  )}
+                </div>
 
-                        return (
-                          <div
-                            key={slot.startTimeUtc}
-                            style={{
-                              background: palette.bg,
-                              border: `1px solid ${palette.border}`,
-                              borderRadius: 8,
-                              padding: "0.65rem",
-                              display: "flex",
-                              flexDirection: "column",
-                              gap: "0.3rem",
-                            }}
-                          >
-                            <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>
-                              {slot.localStartTime} – {slot.localEndTime}
-                              <span style={{ fontSize: "0.75rem", fontWeight: 400, color: "#4b5563", marginLeft: "0.3rem" }}>
-                                ({slot.durationMinutes} dk)
-                              </span>
-                              {isAfterMidnight || slot.crossesMidnight ? (
-                                <span style={{ fontSize: "0.72rem", fontWeight: 400, color: "#6b7280", display: "block" }}>
-                                  🌙 Gece Seansı
-                                </span>
-                              ) : null}
-                            </div>
+                {/* Days & Heatmap Slot Grid */}
+                {days.map((day) => {
+                  const displayedSlots = day.slots.filter((s) => {
+                    if (onlyAvailable && !(s.isBookable && s.status === "AVAILABLE")) return false;
+                    if (onlyFlashDeals && !isFlashDealSlot(s, nowTick)) return false;
+                    return true;
+                  });
 
-                            <span
-                              style={{
-                                alignSelf: "flex-start",
-                                background: palette.badgeBg,
-                                color: palette.badgeText,
-                                fontSize: "0.75rem",
-                                padding: "0.15rem 0.45rem",
-                                borderRadius: 4,
-                              }}
-                            >
-                              {slot.statusLabel}
-                            </span>
+                  const openCount = day.slots.filter((s) => s.isBookable && s.status === "AVAILABLE").length;
 
-                            {slot.priceInCents !== null && (
-                              <div style={{ fontSize: "0.85rem", color: "#111827", marginTop: "0.2rem" }}>
-                                <div>Toplam: <strong>{kurusToTlString(slot.priceInCents)}</strong></div>
-                                {slot.depositPriceInCents !== null && (
-                                  <div style={{ fontSize: "0.78rem", color: "#4b5563" }}>
-                                    Kapora: {kurusToTlString(slot.depositPriceInCents)}
+                  return (
+                    <div key={day.businessDate} style={{ marginTop: "1.2rem" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.85rem" }}>
+                        <div style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem" }}>
+                          <CalendarIcon size={16} style={{ color: "var(--primary-bright)" }} />
+                          <strong className="tabular-nums" style={{ fontSize: "1rem", color: "var(--text-strong)" }}>
+                            {day.businessDate}
+                          </strong>
+                          {!day.isDayClosed && (
+                            <Badge variant={openCount > 0 ? "emerald" : "neutral"} className="tabular-nums">
+                              {openCount} Müsait Slot
+                            </Badge>
+                          )}
+                        </div>
+                        <span style={{ fontSize: "0.84rem", color: day.isDayClosed ? "var(--danger-bright)" : "var(--text-muted)" }}>
+                          {day.isDayClosed
+                            ? "Tesis Bu Gün Kapalı"
+                            : `Açık Saatler: ${day.openTime} – ${day.closeTime}${isNextDayCloseTime(day.closeTime) ? " (Ertesi Gün)" : ""}`}
+                        </span>
+                      </div>
+
+                      {displayedSlots.length === 0 ? (
+                        <div style={{ padding: "1rem 1.15rem", borderRadius: "var(--radius-md)", border: "1px dashed var(--border)", background: "var(--surface-glass)", fontSize: "0.88rem", color: "var(--text-muted)" }}>
+                          {onlyFlashDeals
+                            ? "Bu günde başlamasına 3 saatten az kalan boş son dakika fırsatı bulunmuyor. Tüm saatleri görmek için Son Dakika filtresini kapatabilirsiniz."
+                            : "Bu günde seçilebilir uygun seans bulunmuyor. Dolu/kapalı saatleri incelemek için \"Yalnızca Müsait\" filtresini kapatabilirsiniz."}
+                        </div>
+                      ) : (
+                        <div className="slots-heatmap-grid">
+                          {displayedSlots.map((slot) => {
+                            const isFlash = isFlashDealSlot(slot, nowTick);
+                            const isPeak = slot.status === "AVAILABLE" && !isFlash && isPeakHourSlot(slot);
+                            const isAfterMidnight =
+                              slot.localStartTime.startsWith("00:") ||
+                              slot.localStartTime.startsWith("01:") ||
+                              slot.localStartTime.startsWith("02:") ||
+                              slot.localStartTime.startsWith("03:") ||
+                              slot.localStartTime.startsWith("04:");
+
+                            const tileClass =
+                              slot.status === "AVAILABLE"
+                                ? isFlash
+                                  ? "slot-tile-flash"
+                                  : isPeak
+                                    ? "slot-tile-peak"
+                                    : "slot-tile-available"
+                                : slot.status === "OCCUPIED"
+                                  ? "slot-tile-occupied"
+                                  : slot.status === "BLACKOUT"
+                                    ? "slot-tile-blackout"
+                                    : "slot-tile-closed";
+
+                            return (
+                              <div key={slot.startTimeUtc} className={`slot-tile ${tileClass}`}>
+                                <div className="slot-tile-time tabular-nums">
+                                  <span>
+                                    {slot.localStartTime} – {slot.localEndTime}
+                                  </span>
+                                  <span style={{ fontSize: "0.72rem", fontWeight: 600, color: "var(--text-muted)" }}>
+                                    {slot.durationMinutes} dk
+                                  </span>
+                                </div>
+
+                                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                                  {isFlash ? (
+                                    <Badge variant="amber" dot>
+                                      <BoltIcon size={11} /> Son Dakika
+                                    </Badge>
+                                  ) : isPeak ? (
+                                    <Badge variant="amber">Yoğun Saat</Badge>
+                                  ) : (
+                                    <Badge
+                                      variant={
+                                        slot.status === "AVAILABLE"
+                                          ? "emerald"
+                                          : slot.status === "OCCUPIED"
+                                            ? "danger"
+                                            : slot.status === "BLACKOUT"
+                                              ? "amber"
+                                              : "neutral"
+                                      }
+                                    >
+                                      {slot.statusLabel}
+                                    </Badge>
+                                  )}
+
+                                  {(isAfterMidnight || slot.crossesMidnight) && (
+                                    <Badge variant="sky">🌙 Gece</Badge>
+                                  )}
+                                </div>
+
+                                {isFlash && (
+                                  <div className="tabular-nums" style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem", fontSize: "0.76rem", fontWeight: 700, color: "var(--danger-bright)" }}>
+                                    <ClockIcon size={12} />
+                                    Maça kalan: {formatFlashCountdown(slot.startTimeUtc, nowTick)}
+                                  </div>
+                                )}
+
+                                {slot.priceInCents !== null && (
+                                  <div className="slot-tile-price tabular-nums">
+                                    <div>
+                                      Toplam: <strong>{kurusToTlString(slot.priceInCents)}</strong>
+                                    </div>
+                                    {slot.depositPriceInCents !== null && (
+                                      <div style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>
+                                        Kapora: {kurusToTlString(slot.depositPriceInCents)}
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+
+                                {slot.isBookable && slot.status === "AVAILABLE" && (
+                                  <Button
+                                    variant={isFlash ? "amber" : "primary"}
+                                    size="sm"
+                                    fullWidth
+                                    disabled={submittingAction}
+                                    onClick={() => void handleHoldSlot(slot)}
+                                    style={{ marginTop: "auto" }}
+                                  >
+                                    {isFlash
+                                      ? "⚡ Fırsatı Hemen Tut"
+                                      : `Slotu Seç (${activeVenue?.tenant.holdTimeLimitMinutes ?? 5} Dk)`}
+                                  </Button>
+                                )}
+
+                                {slot.status === "OCCUPIED" && slot.bookingStatus === "DEPOSIT_PENDING" && (
+                                  <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                                    <span className="tabular-nums" style={{ fontSize: "0.75rem", color: "var(--accent-amber-text)", fontWeight: 600 }}>
+                                      ⏳ Yedek Sıra: {slot.waitlistCount ?? 0} / {slot.waitlistMaxCapacity ?? 3}
+                                    </span>
+                                    {slot.waitlistEligible ? (
+                                      <Button
+                                        variant="amber"
+                                        size="sm"
+                                        fullWidth
+                                        disabled={submittingAction}
+                                        onClick={() => void handleJoinWaitlist(slot)}
+                                      >
+                                        Yedek Sıraya Gir
+                                      </Button>
+                                    ) : (
+                                      <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                                        Bekleme sırası dolu
+                                      </span>
+                                    )}
                                   </div>
                                 )}
                               </div>
-                            )}
-
-                            {slot.isBookable && slot.status === "AVAILABLE" && (
-                              <button
-                                type="button"
-                                disabled={submittingAction}
-                                onClick={() => void handleHoldSlot(slot)}
-                                style={{
-                                  marginTop: "0.4rem",
-                                  padding: "0.4rem 0.65rem",
-                                  background: "#166534",
-                                  color: "#ffffff",
-                                  border: "none",
-                                  borderRadius: 6,
-                                  fontWeight: 600,
-                                  fontSize: "0.82rem",
-                                  cursor: submittingAction ? "not-allowed" : "pointer",
-                                }}
-                              >
-                                Slotu Seç ({activeVenue?.tenant.holdTimeLimitMinutes ?? 5} Dk Tut)
-                              </button>
-                            )}
-
-                            {slot.status === "OCCUPIED" && slot.bookingStatus === "DEPOSIT_PENDING" && (
-                              <div style={{ marginTop: "0.35rem", display: "flex", flexDirection: "column", gap: "0.3rem" }}>
-                                <span style={{ fontSize: "0.75rem", color: "#92400e", fontWeight: 600 }}>
-                                  ⏳ Yedek Sıra: {slot.waitlistCount ?? 0} / {slot.waitlistMaxCapacity ?? 3}
-                                </span>
-                                {slot.waitlistEligible ? (
-                                  <button
-                                    type="button"
-                                    disabled={submittingAction}
-                                    onClick={() => void handleJoinWaitlist(slot)}
-                                    style={{
-                                      padding: "0.38rem 0.6rem",
-                                      background: "#b45309",
-                                      color: "#ffffff",
-                                      border: "none",
-                                      borderRadius: 6,
-                                      fontWeight: 600,
-                                      fontSize: "0.8rem",
-                                      cursor: submittingAction ? "not-allowed" : "pointer",
-                                    }}
-                                  >
-                                    Yedek Sıraya Gir
-                                  </button>
-                                ) : (
-                                  <span style={{ fontSize: "0.75rem", color: "#6b7280" }}>
-                                    Bekleme sırası dolu
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              );
-            })}
-          </section>
-        ))
+                  );
+                })}
+              </Card>
+            );
+          })}
+        </div>
       )}
     </main>
   );

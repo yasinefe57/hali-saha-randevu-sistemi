@@ -62,81 +62,49 @@ export default function DestekPage() {
   }
 
   return (
-    <main style={{ padding: "1.5rem 1rem", maxWidth: 820, margin: "0 auto" }}>
-      <h1>Destek, İletişim ve Sıkça Sorulan Sorular</h1>
-      <p style={{ color: "#475569" }}>
+    <main className="page-shell" style={{ maxWidth: 880 }}>
+      <div className="section-eyebrow">Yardım Merkezi</div>
+      <h1 style={{ margin: "0 0 0.5rem", fontSize: "2rem" }}>
+        Destek, İletişim ve Sıkça Sorulan Sorular
+      </h1>
+      <p style={{ color: "var(--text-muted)", maxWidth: 680 }}>
         Rezervasyon, kapora, iptal koşulları veya platform deneyimi hakkında sorularınız için aşağıdan
         yanıtlara ulaşabilir ya da bize geri bildirim gönderebilirsiniz.
       </p>
 
       <section aria-labelledby="sss-heading" style={{ marginTop: "2rem" }}>
-        <h2 id="sss-heading">Sıkça Sorulan Sorular</h2>
-        <div style={{ display: "grid", gap: "0.75rem", marginTop: "1rem" }}>
+        <h2 id="sss-heading" style={{ fontSize: "1.35rem", marginBottom: "1rem" }}>
+          Sıkça Sorulan Sorular
+        </h2>
+        <div style={{ display: "grid", gap: "0.75rem" }}>
           {FAQ_ITEMS.map((item) => (
-            <details
-              key={item.question}
-              style={{
-                background: "#ffffff",
-                border: "1px solid #cbd5e1",
-                borderRadius: "0.5rem",
-                padding: "0.875rem 1rem",
-              }}
-            >
-              <summary style={{ fontWeight: 600, cursor: "pointer" }}>{item.question}</summary>
-              <p style={{ marginTop: "0.5rem", marginBottom: 0, color: "#334155" }}>{item.answer}</p>
+            <details key={item.question} className="faq-item">
+              <summary>{item.question}</summary>
+              <p>{item.answer}</p>
             </details>
           ))}
         </div>
       </section>
 
       <section aria-labelledby="iletisim-heading" style={{ marginTop: "2.5rem" }}>
-        <h2 id="iletisim-heading">İletişim ve Kullanılabilirlik Geri Bildirimi</h2>
-        <form
-          onSubmit={handleSubmit}
-          noValidate
-          style={{
-            display: "grid",
-            gap: "1rem",
-            marginTop: "1rem",
-            background: "#ffffff",
-            border: "1px solid #cbd5e1",
-            borderRadius: "0.5rem",
-            padding: "1.25rem",
-          }}
-        >
+        <h2 id="iletisim-heading" style={{ fontSize: "1.35rem", marginBottom: "1rem" }}>
+          İletişim ve Kullanılabilirlik Geri Bildirimi
+        </h2>
+        <form onSubmit={handleSubmit} noValidate className="glass-card form-stack">
           {error && (
-            <div
-              role="alert"
-              style={{
-                background: "#fef2f2",
-                color: "#b91c1c",
-                border: "1px solid #fecaca",
-                padding: "0.75rem",
-                borderRadius: "0.375rem",
-              }}
-            >
+            <div role="alert" className="alert-error" style={{ marginBottom: 0 }}>
               {error}
             </div>
           )}
 
           {submitted && (
-            <div
-              role="status"
-              aria-live="polite"
-              style={{
-                background: "#f0fdf4",
-                color: "#166534",
-                border: "1px solid #bbf7d0",
-                padding: "0.75rem",
-                borderRadius: "0.375rem",
-              }}
-            >
+            <div role="status" aria-live="polite" className="alert-success" style={{ marginBottom: 0 }}>
               Talebiniz ve geri bildiriminiz alındı. En kısa sürede dönüş yapılacaktır.
             </div>
           )}
 
-          <div>
-            <label htmlFor="support-name" style={{ display: "block", fontWeight: 600, marginBottom: "0.25rem" }}>
+          <div className="form-field">
+            <label htmlFor="support-name" className="form-label">
               Ad Soyad
             </label>
             <input
@@ -144,13 +112,13 @@ export default function DestekPage() {
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              style={{ width: "100%", padding: "0.5rem", borderRadius: "0.375rem", border: "1px solid #cbd5e1" }}
+              style={{ width: "100%" }}
               required
             />
           </div>
 
-          <div>
-            <label htmlFor="support-email" style={{ display: "block", fontWeight: 600, marginBottom: "0.25rem" }}>
+          <div className="form-field">
+            <label htmlFor="support-email" className="form-label">
               E-posta
             </label>
             <input
@@ -158,20 +126,20 @@ export default function DestekPage() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              style={{ width: "100%", padding: "0.5rem", borderRadius: "0.375rem", border: "1px solid #cbd5e1" }}
+              style={{ width: "100%" }}
               required
             />
           </div>
 
-          <div>
-            <label htmlFor="support-topic" style={{ display: "block", fontWeight: 600, marginBottom: "0.25rem" }}>
+          <div className="form-field">
+            <label htmlFor="support-topic" className="form-label">
               Konu
             </label>
             <select
               id="support-topic"
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
-              style={{ width: "100%", padding: "0.5rem", borderRadius: "0.375rem", border: "1px solid #cbd5e1" }}
+              style={{ width: "100%" }}
             >
               <option value="genel">Genel Destek</option>
               <option value="rezervasyon">Rezervasyon / İptal</option>
@@ -180,15 +148,15 @@ export default function DestekPage() {
             </select>
           </div>
 
-          <div>
-            <label htmlFor="support-rating" style={{ display: "block", fontWeight: 600, marginBottom: "0.25rem" }}>
+          <div className="form-field">
+            <label htmlFor="support-rating" className="form-label">
               Deneyim Puanı (1-5)
             </label>
             <select
               id="support-rating"
               value={rating}
               onChange={(e) => setRating(e.target.value)}
-              style={{ width: "100%", padding: "0.5rem", borderRadius: "0.375rem", border: "1px solid #cbd5e1" }}
+              style={{ width: "100%" }}
             >
               <option value="5">5 - Çok İyi</option>
               <option value="4">4 - İyi</option>
@@ -198,8 +166,8 @@ export default function DestekPage() {
             </select>
           </div>
 
-          <div>
-            <label htmlFor="support-message" style={{ display: "block", fontWeight: 600, marginBottom: "0.25rem" }}>
+          <div className="form-field">
+            <label htmlFor="support-message" className="form-label">
               Mesajınız
             </label>
             <textarea
@@ -207,7 +175,7 @@ export default function DestekPage() {
               rows={4}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              style={{ width: "100%", padding: "0.5rem", borderRadius: "0.375rem", border: "1px solid #cbd5e1" }}
+              style={{ width: "100%" }}
               required
             />
           </div>
@@ -215,16 +183,8 @@ export default function DestekPage() {
           <button
             type="submit"
             disabled={submitting}
-            style={{
-              background: "#15803d",
-              color: "#ffffff",
-              border: "none",
-              padding: "0.65rem 1.25rem",
-              borderRadius: "0.375rem",
-              fontWeight: 600,
-              cursor: submitting ? "wait" : "pointer",
-              justifySelf: "start",
-            }}
+            className="btn btn-primary"
+            style={{ justifySelf: "start", cursor: submitting ? "wait" : "pointer" }}
           >
             {submitting ? "Gönderiliyor..." : "Gönder"}
           </button>

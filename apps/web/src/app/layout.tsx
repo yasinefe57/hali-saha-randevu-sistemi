@@ -1,18 +1,25 @@
 import type { Metadata, Viewport } from "next";
-import Link from "next/link";
+import { AppProviders } from "@/components/providers";
+import { BottomNav, Footer, Navbar } from "@/components/layout";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Halı Saha Randevu Platformu",
-  description: "Çok işletmeli halı saha rezervasyon ve yönetim platformu",
+  title: "SahaSenin — Halı Saha Randevu & Maç Platformu",
+  description:
+    "Stadyum Gecesi deneyimiyle halı saha rezervasyonu, son dakika fırsatları, kadro kurucu, Alman usulü ödeme ve tesis yönetimi.",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#15803D",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#0b1120" },
+    { media: "(prefers-color-scheme: light)", color: "#f1f5f9" },
+  ],
 };
+
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("sahasenin_theme");var m=t==="light"?"light":"dark";document.documentElement.setAttribute("data-theme",m);document.documentElement.style.colorScheme=m;}catch(e){document.documentElement.setAttribute("data-theme","dark");}})();`;
 
 export default function RootLayout({
   children,
@@ -20,36 +27,22 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="tr">
+    <html lang="tr" data-theme="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body>
-        <a href="#main-content" className="skip-link">
-          Ana içeriğe atla
-        </a>
-        <header className="site-header">
-          <div className="site-header-inner">
-            <Link href="/" className="site-brand">
-              Halı Saha Randevu
-            </Link>
-            <nav className="site-nav" aria-label="Ana menü">
-              <Link href="/sahalar">Sahalar</Link>
-              <Link href="/rezervasyonlarim">Rezervasyonlarım</Link>
-              <Link href="/odemelerim">Ödemelerim</Link>
-              <Link href="/destek">Destek & SSS</Link>
-              <Link href="/giris">Giriş</Link>
-            </nav>
+        <AppProviders>
+          <a href="#main-content" className="skip-link">
+            Ana içeriğe atla
+          </a>
+          <Navbar />
+          <div id="main-content" tabIndex={-1}>
+            {children}
           </div>
-        </header>
-        <div id="main-content" tabIndex={-1}>
-          {children}
-        </div>
-        <footer className="site-footer">
-          <div className="site-footer-inner">
-            <span>© 2026 Halı Saha Randevu Platformu</span>
-            <span>
-              <Link href="/destek">Yardım, İletişim ve Geri Bildirim</Link>
-            </span>
-          </div>
-        </footer>
+          <Footer />
+          <BottomNav />
+        </AppProviders>
       </body>
     </html>
   );

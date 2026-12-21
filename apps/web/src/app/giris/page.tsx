@@ -78,103 +78,93 @@ export default function LoginPage() {
   }
 
   return (
-    <main style={{ maxWidth: 420, margin: "3rem auto", padding: "1.5rem", fontFamily: "sans-serif" }}>
-      <h1>Giriş Yap</h1>
+    <main className="auth-wrapper">
+      <div className="glass-card">
+        <div className="section-eyebrow">Oyuncu & İşletme Girişi</div>
+        <h1 style={{ margin: "0 0 0.4rem", fontSize: "1.65rem" }}>Giriş Yap</h1>
+        <p style={{ margin: "0 0 1.5rem", fontSize: "0.92rem", color: "var(--text-muted)" }}>
+          Rezervasyonlarını ve saha operasyonlarını yönetmek için oturum aç.
+        </p>
 
-      {errorMessage && (
-        <div
-          role="alert"
-          style={{
-            background: "#fee2e2",
-            color: "#991b1b",
-            padding: "0.75rem",
-            borderRadius: 6,
-            marginBottom: "1rem",
-          }}
-        >
-          {errorMessage}
-        </div>
-      )}
-
-      {statusMessage && (
-        <div
-          role="status"
-          style={{
-            background: "#dcfce7",
-            color: "#166534",
-            padding: "0.75rem",
-            borderRadius: 6,
-            marginBottom: "1rem",
-          }}
-        >
-          {statusMessage}
-        </div>
-      )}
-
-      {!challengeToken ? (
-        <form onSubmit={handleLoginSubmit} style={{ display: "grid", gap: "1rem" }}>
-          <div>
-            <label htmlFor="email" style={{ display: "block", marginBottom: 4 }}>
-              E-posta Adresi
-            </label>
-            <input
-              id="email"
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              style={{ width: "100%", padding: "0.5rem" }}
-            />
+        {errorMessage && (
+          <div role="alert" className="alert-error">
+            {errorMessage}
           </div>
+        )}
 
-          <div>
-            <label htmlFor="password" style={{ display: "block", marginBottom: 4 }}>
-              Parola
-            </label>
-            <input
-              id="password"
-              type="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              style={{ width: "100%", padding: "0.5rem" }}
-            />
+        {statusMessage && (
+          <div role="status" className="alert-success">
+            {statusMessage}
           </div>
+        )}
 
-          <button type="submit" disabled={loading} style={{ padding: "0.65rem", cursor: "pointer" }}>
-            {loading ? "Kontrol ediliyor..." : "Giriş Yap"}
-          </button>
-        </form>
-      ) : (
-        <form onSubmit={handleMfaSubmit} style={{ display: "grid", gap: "1rem" }}>
-          <div>
-            <label htmlFor="mfaCode" style={{ display: "block", marginBottom: 4 }}>
-              6 Haneli Authenticator Kodu
-            </label>
-            <input
-              id="mfaCode"
-              type="text"
-              inputMode="numeric"
-              pattern="\d{6}"
-              maxLength={6}
-              required
-              value={mfaCode}
-              onChange={(e) => setMfaCode(e.target.value)}
-              style={{ width: "100%", padding: "0.5rem", letterSpacing: 4 }}
-            />
-          </div>
+        {!challengeToken ? (
+          <form onSubmit={handleLoginSubmit} className="form-stack">
+            <div className="form-field">
+              <label htmlFor="email" className="form-label">
+                E-posta Adresi
+              </label>
+              <input
+                id="email"
+                type="email"
+                required
+                autoComplete="email"
+                placeholder="ornek@halisaha.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                style={{ width: "100%" }}
+              />
+            </div>
 
-          <button type="submit" disabled={loading} style={{ padding: "0.65rem", cursor: "pointer" }}>
-            {loading ? "Doğrulanıyor..." : "Doğrula ve Devam Et"}
-          </button>
-        </form>
-      )}
+            <div className="form-field">
+              <label htmlFor="password" className="form-label">
+                Parola
+              </label>
+              <input
+                id="password"
+                type="password"
+                required
+                autoComplete="current-password"
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                style={{ width: "100%" }}
+              />
+            </div>
 
-      <p style={{ marginTop: "1rem", fontSize: "0.9rem" }}>
-        Hesabınız yok mu? <Link href="/kayit">Üye Ol</Link>
-      </p>
+            <button type="submit" disabled={loading} className="btn btn-primary" style={{ width: "100%", marginTop: "0.25rem" }}>
+              {loading ? "Kontrol ediliyor..." : "Giriş Yap"}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleMfaSubmit} className="form-stack">
+            <div className="form-field">
+              <label htmlFor="mfaCode" className="form-label">
+                6 Haneli Authenticator Kodu
+              </label>
+              <input
+                id="mfaCode"
+                type="text"
+                inputMode="numeric"
+                pattern="\d{6}"
+                maxLength={6}
+                required
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
+                style={{ width: "100%", letterSpacing: 6, textAlign: "center", fontSize: "1.1rem" }}
+              />
+            </div>
+
+            <button type="submit" disabled={loading} className="btn btn-primary" style={{ width: "100%" }}>
+              {loading ? "Doğrulanıyor..." : "Doğrula ve Devam Et"}
+            </button>
+          </form>
+        )}
+
+        <p style={{ marginTop: "1.35rem", marginBottom: 0, fontSize: "0.9rem", textAlign: "center", color: "var(--text-muted)" }}>
+          Hesabınız yok mu? <Link href="/kayit">Üye Ol</Link>
+        </p>
+      </div>
     </main>
   );
 }

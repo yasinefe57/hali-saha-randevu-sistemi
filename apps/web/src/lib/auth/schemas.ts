@@ -51,6 +51,61 @@ export const registerCustomerSchema = z.object({
   verificationChannel: z.enum(["EMAIL", "PHONE"]).default("EMAIL"),
 });
 
+export const registerOwnerSchema = registerCustomerSchema.extend({
+  businessName: z
+    .string({ required_error: "Tesis / İşletme adı zorunludur." })
+    .trim()
+    .min(2, "Tesis adı en az 2 karakter olmalıdır.")
+    .max(120, "Tesis adı en fazla 120 karakter olabilir."),
+  businessSlug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9-]{2,80}$/, "URL kısa adı sadece küçük harf, rakam ve tire (-) içerebilir.")
+    .optional(),
+  companyType: z.enum(["INDIVIDUAL", "CORPORATE", "CLUB"], {
+    errorMap: () => ({ message: "Geçerli bir işletme türü seçiniz." }),
+  }),
+  taxNumber: z
+    .string({ required_error: "Vergi No veya T.C. Kimlik No zorunludur." })
+    .trim()
+    .regex(/^\d{10,11}$/, "Vergi No 10 haneli, Şahıs/TCKN 11 haneli rakam olmalıdır."),
+  taxOffice: z
+    .string({ required_error: "Vergi dairesi zorunludur." })
+    .trim()
+    .min(2, "Vergi dairesi en az 2 karakter olmalıdır.")
+    .max(80, "Vergi dairesi en fazla 80 karakter olabilir."),
+  iban: z
+    .string({ required_error: "İşletme IBAN numarası zorunludur." })
+    .trim()
+    .transform((val) => val.replace(/\s+/g, "").toUpperCase())
+    .refine((val) => /^TR\d{24}$/.test(val), {
+      message: "Geçerli bir TR IBAN giriniz (TR ile başlayan 26 karakter).",
+    }),
+  city: z
+    .string({ required_error: "İl bilgisi zorunludur." })
+    .trim()
+    .min(2, "İl en az 2 karakter olmalıdır.")
+    .max(60, "İl en fazla 60 karakter olabilir."),
+  district: z
+    .string({ required_error: "İlçe bilgisi zorunludur." })
+    .trim()
+    .min(2, "İlçe en az 2 karakter olmalıdır.")
+    .max(60, "İlçe en fazla 60 karakter olabilir."),
+  address: z
+    .string({ required_error: "Açık adres zorunludur." })
+    .trim()
+    .min(5, "Açık adres en az 5 karakter olmalıdır.")
+    .max(250, "Açık adres en fazla 250 karakter olabilir."),
+  contactPhone: phoneSchema.optional(),
+  contactEmail: emailSchema.optional(),
+  description: z
+    .string()
+    .trim()
+    .max(500, "Tesis açıklaması en fazla 500 karakter olabilir.")
+    .optional(),
+});
+
 export const verifyContactSchema = z.object({
   userId: z.string().uuid("Geçersiz kullanıcı kimliği."),
   channel: z.enum(["EMAIL", "PHONE"]),

@@ -75,88 +75,144 @@ export default function SessionsSecurityPage() {
   }
 
   return (
-    <main style={{ maxWidth: 680, margin: "2rem auto", padding: "1.5rem", fontFamily: "sans-serif" }}>
-      <h1>Güvenlik ve Aktif Cihaz Oturumları</h1>
+    <main className="page-shell" style={{ maxWidth: 740 }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-start",
+          flexWrap: "wrap",
+          gap: "1rem",
+          marginBottom: "1.25rem",
+        }}
+      >
+        <div>
+          <div className="section-eyebrow">Hesap Güvenliği</div>
+          <h1 style={{ margin: "0 0 0.35rem", fontSize: "1.85rem" }}>
+            Güvenlik ve Aktif Cihaz Oturumları
+          </h1>
+          <p style={{ margin: 0, color: "var(--text-muted)", fontSize: "0.94rem" }}>
+            Hesabınıza bağlı cihazları yönetin ve iki aşamalı doğrulamayı (TOTP) etkinleştirin.
+          </p>
+        </div>
+        <Link href="/profil" className="btn btn-secondary">
+          Oyuncu Profilim
+        </Link>
+      </div>
 
       {error && (
-        <p role="alert" style={{ color: "#991b1b" }}>
-          {error} <Link href="/giris">Giriş Yap</Link>
-        </p>
+        <div role="alert" className="alert-error">
+          {error}{" "}
+          <Link href="/giris" style={{ fontWeight: 700, marginLeft: "0.35rem", textDecoration: "underline" }}>
+            Giriş Yap →
+          </Link>
+        </div>
       )}
       {info && (
-        <p role="status" style={{ color: "#166534" }}>
+        <div role="status" className="alert-success">
           {info}
-        </p>
+        </div>
       )}
 
-      <section style={{ marginTop: "1.5rem" }}>
-        <h2>Aktif Cihazlar</h2>
-        <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: "0.75rem" }}>
-          {sessions.map((s) => (
-            <li
-              key={s.id}
-              style={{
-                border: "1px solid #d1d5db",
-                borderRadius: 6,
-                padding: "0.75rem",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
-              <div>
-                <strong>{s.deviceName ?? "Bilinmeyen Cihaz"}</strong>{" "}
-                {s.isCurrent && <span>(Bu cihaz)</span>}
-                <div style={{ fontSize: "0.85rem", color: "#4b5563" }}>
-                  IP: {s.ipAddress ?? "-"} | Son Aktiflik:{" "}
-                  {new Date(s.lastActiveAt).toLocaleString("tr-TR")}
+      <section className="glass-card" style={{ padding: "1.4rem", marginBottom: "1.25rem" }}>
+        <h2 style={{ margin: "0 0 1rem", fontSize: "1.15rem" }}>Aktif Cihazlar</h2>
+        {sessions.length === 0 ? (
+          <p style={{ margin: 0, color: "var(--text-muted)", fontSize: "0.92rem" }}>
+            Aktif oturum bulunamadı.
+          </p>
+        ) : (
+          <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "0.75rem" }}>
+            {sessions.map((s) => (
+              <li
+                key={s.id}
+                style={{
+                  border: "1px solid var(--border)",
+                  background: "var(--bg-elevated)",
+                  borderRadius: "var(--radius-md)",
+                  padding: "0.9rem 1rem",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "0.75rem",
+                }}
+              >
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                    <strong style={{ color: "var(--text-strong)" }}>
+                      {s.deviceName ?? "Bilinmeyen Cihaz"}
+                    </strong>
+                    {s.isCurrent && <span className="ui-badge ui-badge-emerald">Bu Cihaz</span>}
+                  </div>
+                  <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginTop: "0.25rem" }}>
+                    IP: <span className="font-mono">{s.ipAddress ?? "-"}</span> • Son Aktiflik:{" "}
+                    <span className="tabular-nums">
+                      {new Date(s.lastActiveAt).toLocaleString("tr-TR")}
+                    </span>
+                  </div>
                 </div>
-              </div>
-              {!s.isCurrent && (
-                <button
-                  type="button"
-                  onClick={() => void revokeSession(s.id)}
-                  style={{ padding: "0.4rem 0.75rem", cursor: "pointer" }}
-                >
-                  Oturumu Kapat
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+                {!s.isCurrent && (
+                  <button
+                    type="button"
+                    onClick={() => void revokeSession(s.id)}
+                    className="btn btn-danger"
+                  >
+                    Oturumu Kapat
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
-      <section style={{ marginTop: "2rem", borderTop: "1px solid #e5e7eb", paddingTop: "1.5rem" }}>
-        <h2>İki Aşamalı Doğrulama (MFA / TOTP)</h2>
+      <section className="glass-card" style={{ padding: "1.4rem" }}>
+        <h2 style={{ margin: "0 0 0.5rem", fontSize: "1.15rem" }}>
+          İki Aşamalı Doğrulama (MFA / TOTP)
+        </h2>
+        <p style={{ margin: "0 0 1rem", color: "var(--text-muted)", fontSize: "0.9rem" }}>
+          Google Authenticator veya benzeri bir TOTP uygulamasıyla hesabınızı ek koruma altına alın.
+        </p>
         {!mfaSetupUri ? (
           <button
             type="button"
             onClick={() => void startMfaSetup()}
-            style={{ padding: "0.5rem 1rem", cursor: "pointer" }}
+            className="btn btn-primary"
           >
             MFA Kurulumunu Başlat
           </button>
         ) : (
-          <div style={{ display: "grid", gap: "0.75rem" }}>
-            <p>
-              Kurulum Anahtarı: <code>{mfaSecret}</code>
-            </p>
-            <p style={{ fontSize: "0.85rem", wordBreak: "break-all" }}>
-              URI: <code>{mfaSetupUri}</code>
-            </p>
-            <div>
+          <div className="form-stack">
+            <div
+              style={{
+                padding: "0.85rem 1rem",
+                borderRadius: "var(--radius-sm)",
+                background: "var(--bg-elevated)",
+                border: "1px solid var(--border-subtle)",
+                fontSize: "0.88rem",
+              }}
+            >
+              <div style={{ marginBottom: "0.4rem" }}>
+                Kurulum Anahtarı: <code className="font-mono" style={{ color: "var(--primary-bright)" }}>{mfaSecret}</code>
+              </div>
+              <div style={{ wordBreak: "break-all", color: "var(--text-muted)" }}>
+                URI: <code className="font-mono">{mfaSetupUri}</code>
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap", alignItems: "center" }}>
               <input
                 type="text"
+                inputMode="numeric"
                 placeholder="6 haneli kod"
                 maxLength={6}
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value)}
-                style={{ padding: "0.5rem", marginRight: "0.5rem" }}
+                style={{ maxWidth: 180, textAlign: "center", letterSpacing: 4 }}
               />
               <button
                 type="button"
                 onClick={() => void confirmMfaEnable()}
-                style={{ padding: "0.5rem 1rem", cursor: "pointer" }}
+                className="btn btn-primary"
               >
                 Etkinleştir
               </button>

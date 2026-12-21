@@ -1,13 +1,32 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { kurusToTlString, tlToKurus } from "@halisaha/shared";
+import { Badge, Button, Card, CardSkeleton, EmptyState } from "@/components/ui";
+import {
+  CalendarIcon,
+  ClockIcon,
+  DashboardIcon,
+  MapPinIcon,
+  PitchIcon,
+  ShieldCheckIcon,
+  WalletIcon,
+} from "@/components/ui/Icons";
+import { useToast } from "@/components/providers";
+import {
+  AdminBentoDashboard,
+  OccupancyHeatmap,
+  PendingApprovalsCenter,
+  RegularTeamsPanel,
+  type AdminReportMetrics,
+} from "@/components/admin";
 
 interface ActorMembership {
   tenantId: string;
   role: "OWNER" | "STAFF";
   isActive: boolean;
+  tenantIsActive?: boolean;
 }
 
 interface TenantProfile {
@@ -171,6 +190,50 @@ interface TenantPaymentItem {
   } | null;
 }
 
+interface TenantReportPayload {
+  revenue: {
+    totalBookingAmountKurus: number;
+    collectedDepositKurus: number;
+    refundedKurus: number;
+    netCollectedKurus: number;
+  };
+  occupancy: {
+    totalBookings: number;
+    confirmedCount: number;
+    pendingCount: number;
+    cancelledCount: number;
+    completedCount: number;
+    noShowCount: number;
+    cancellationRatePercent: number;
+  };
+  byPitch: Array<{
+    pitchId: string;
+    pitchName: string;
+    bookingCount: number;
+    revenueKurus: number;
+  }>;
+  rows: Array<{
+    bookingId: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    pitchName: string;
+    customerName: string;
+    status: string;
+    totalAmountKurus: number;
+    depositAmountKurus: number;
+  }>;
+}
+
+type AdminTab =
+  | "overview"
+  | "calendar"
+  | "payments"
+  | "waitlist"
+  | "profile"
+  | "pitches"
+  | "schedule";
+
 const DAY_LABELS: ReadonlyArray<{ day: number; label: string }> = [
   { day: 1, label: "Pazartesi" },
   { day: 2, label: "Salı" },
@@ -213,6 +276,15 @@ function currentIstanbulBusinessDate(): string {
   ).padStart(2, "0")}`;
 }
 
+function shiftDateStr(dateStr: string, deltaDays: number): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return dateStr;
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(
+    dt.getUTCDate()
+  ).padStart(2, "0")}`;
+}
+
 function buildDefaultWeekHours(defaults?: {
   slotDurationMinutes?: number;
   startIntervalMinutes?: number;
@@ -231,12 +303,12 @@ function buildDefaultWeekHours(defaults?: {
 }
 
 export default function BusinessCalendarManagementPage() {
+  const toast = useToast();
+
   const [memberships, setMemberships] = useState<ActorMembership[]>([]);
   const [tenantId, setTenantId] = useState<string>("");
   const [role, setRole] = useState<"OWNER" | "STAFF" | null>(null);
-  const [activeTab, setActiveTab] = useState<
-    "calendar" | "payments" | "waitlist" | "profile" | "pitches" | "schedule"
-  >("calendar");
+  const [activeTab, setActiveTab] = useState<AdminTab>("overview");
   const [tenantWaitlist, setTenantWaitlist] = useState<
     Array<{
       id: string;
@@ -266,6 +338,7 @@ export default function BusinessCalendarManagementPage() {
   const [selectedDate, setSelectedDate] = useState<string>(() => currentIstanbulBusinessDate());
   const [filterPitchId, setFilterPitchId] = useState<string>("");
   const [schedules, setSchedules] = useState<AdminPitchSchedule[]>([]);
+  const [weeklyReport, setWeeklyReport] = useState<TenantReportPayload | null>(null);
 
   // Veri Durumları
   const [branches, setBranches] = useState<BranchItem[]>([]);
@@ -355,6 +428,24 @@ export default function BusinessCalendarManagementPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const notifySuccess = useCallback(
+    (msg: string) => {
+      setFeedback(msg);
+      setErrorMsg(null);
+      toast.success(msg);
+    },
+    [toast]
+  );
+
+  const notifyError = useCallback(
+    (msg: string) => {
+      setErrorMsg(msg);
+      setFeedback(null);
+      toast.error(msg);
+    },
+    [toast]
+  );
+
   useEffect(() => {
     async function loadMe() {
       try {
@@ -368,6 +459,13 @@ export default function BusinessCalendarManagementPage() {
         const list = (json.data?.memberships ?? []).filter((m) => m.isActive);
         setMemberships(list);
         if (list[0]) {
+          if (list[0].tenantIsActive === false) {
+            setErrorMsg(
+              "İşletme başvurunuz alındı ve şu an Platform Yöneticisi onayı bekliyor. Onaylandığında yönetim paneliniz otomatik olarak açılacaktır."
+            );
+            setLoading(false);
+            return;
+          }
           setTenantId(list[0].tenantId);
           setRole(list[0].role);
         } else {
@@ -408,23 +506,37 @@ export default function BusinessCalendarManagementPage() {
     setErrorMsg(null);
     try {
       const pitchQuery = filterPitchId ? `&pitchId=${encodeURIComponent(filterPitchId)}` : "";
-      const [calRes, branchRes, pitchRes, hoursRes, pricesRes, bookingsRes, paymentsRes, waitlistRes] =
-        await Promise.all([
-          fetch(
-            `/api/tenants/${tenantId}/calendar?view=${viewMode}&date=${encodeURIComponent(selectedDate)}${pitchQuery}`
-          ),
-          fetch(`/api/tenants/${tenantId}/branches`),
-          fetch(`/api/tenants/${tenantId}/pitches`),
-          fetch(`/api/tenants/${tenantId}/opening-hours`),
-          fetch(`/api/tenants/${tenantId}/price-rules`),
-          fetch(
-            `/api/tenants/${tenantId}/bookings?date=${encodeURIComponent(selectedDate)}${pitchQuery}`
-          ),
-          fetch(`/api/tenants/${tenantId}/payments`),
-          fetch(
-            `/api/tenants/${tenantId}/waitlist?date=${encodeURIComponent(selectedDate)}${pitchQuery}`
-          ),
-        ]);
+      const weekFrom = shiftDateStr(selectedDate, -6);
+
+      const [
+        calRes,
+        branchRes,
+        pitchRes,
+        hoursRes,
+        pricesRes,
+        bookingsRes,
+        paymentsRes,
+        waitlistRes,
+        reportRes,
+      ] = await Promise.all([
+        fetch(
+          `/api/tenants/${tenantId}/calendar?view=${viewMode}&date=${encodeURIComponent(selectedDate)}${pitchQuery}`
+        ),
+        fetch(`/api/tenants/${tenantId}/branches`),
+        fetch(`/api/tenants/${tenantId}/pitches`),
+        fetch(`/api/tenants/${tenantId}/opening-hours`),
+        fetch(`/api/tenants/${tenantId}/price-rules`),
+        fetch(
+          `/api/tenants/${tenantId}/bookings?date=${encodeURIComponent(selectedDate)}${pitchQuery}`
+        ),
+        fetch(`/api/tenants/${tenantId}/payments`),
+        fetch(
+          `/api/tenants/${tenantId}/waitlist?date=${encodeURIComponent(selectedDate)}${pitchQuery}`
+        ),
+        fetch(
+          `/api/tenants/${tenantId}/reports?from=${encodeURIComponent(weekFrom)}&to=${encodeURIComponent(selectedDate)}`
+        ).catch(() => null),
+      ]);
 
       const calJson = (await calRes.json()) as {
         data?: { tenant?: TenantProfile; pitches?: AdminPitchSchedule[] };
@@ -482,6 +594,11 @@ export default function BusinessCalendarManagementPage() {
         };
         setTenantWaitlist(wlJson.data?.entries ?? []);
       }
+
+      if (reportRes && reportRes.ok) {
+        const repJson = (await reportRes.json()) as { data?: { report?: TenantReportPayload } };
+        setWeeklyReport(repJson.data?.report ?? null);
+      }
     } catch {
       setErrorMsg("İşletme verileri yüklenirken bağlantı hatası oluştu.");
     } finally {
@@ -533,6 +650,66 @@ export default function BusinessCalendarManagementPage() {
     }
   }, [priceScopePitchId, allPriceRules]);
 
+  // Bento Dashboard canlı metrik hesaplamaları
+  const dashboardStats = useMemo(() => {
+    let occupiedSlots = 0;
+    let bookableSlots = 0;
+
+    for (const ps of schedules) {
+      const targetDay = ps.days.find((d) => d.businessDate === selectedDate) ?? ps.days[0];
+      if (!targetDay) continue;
+      for (const s of targetDay.slots) {
+        if (s.status === "AVAILABLE" || s.status === "OCCUPIED") {
+          bookableSlots += 1;
+          if (s.status === "OCCUPIED") occupiedSlots += 1;
+        }
+      }
+    }
+
+    const occupancyPercent =
+      bookableSlots > 0 ? Math.round((occupiedSlots / bookableSlots) * 100) : 0;
+
+    const pendingApprovalsCount = dayBookings.filter(
+      (b) => b.booking.status === "DEPOSIT_PENDING" || b.booking.status === "HOLD"
+    ).length;
+
+    const activeWaitlistCount = tenantWaitlist.filter(
+      (w) => w.status === "WAITING" || w.status === "OFFERED"
+    ).length;
+
+    const dailyRevenueKurus = dayBookings
+      .filter((b) => b.booking.status === "CONFIRMED" || b.booking.status === "COMPLETED")
+      .reduce((acc, b) => acc + b.booking.totalPriceInCents, 0);
+
+    const fallbackDepositKurus = tenantPayments
+      .filter((p) => p.deposit && p.deposit.paidAt && !p.deposit.refundedAt)
+      .reduce((acc, p) => acc + p.depositPriceInCents, 0);
+
+    const metrics: AdminReportMetrics = {
+      dailyRevenueKurus,
+      weeklyRevenueKurus:
+        weeklyReport?.revenue.totalBookingAmountKurus ?? Math.max(dailyRevenueKurus, 0),
+      collectedDepositKurus: weeklyReport?.revenue.collectedDepositKurus ?? fallbackDepositKurus,
+      refundedKurus: weeklyReport?.revenue.refundedKurus ?? 0,
+      netCollectedKurus: weeklyReport?.revenue.netCollectedKurus ?? fallbackDepositKurus,
+      totalBookingsWeek: weeklyReport?.occupancy.totalBookings ?? dayBookings.length,
+      confirmedWeek:
+        (weeklyReport?.occupancy.confirmedCount ?? 0) +
+        (weeklyReport?.occupancy.completedCount ?? 0),
+      cancellationRatePercent: weeklyReport?.occupancy.cancellationRatePercent ?? 0,
+      byPitch: weeklyReport?.byPitch ?? [],
+    };
+
+    return {
+      occupiedSlots,
+      bookableSlots,
+      occupancyPercent,
+      pendingApprovalsCount,
+      activeWaitlistCount,
+      metrics,
+    };
+  }, [schedules, selectedDate, dayBookings, tenantWaitlist, tenantPayments, weeklyReport]);
+
   async function handleCreateBlackout(e: FormEvent) {
     e.preventDefault();
     setFeedback(null);
@@ -554,11 +731,11 @@ export default function BusinessCalendarManagementPage() {
 
     const json = (await res.json()) as { error?: { message?: string } };
     if (!res.ok) {
-      setErrorMsg(json.error?.message ?? "Saha bloklanamadı.");
+      notifyError(json.error?.message ?? "Saha bloklanamadı.");
       return;
     }
 
-    setFeedback("Saha belirtilen tarih aralığında başarıyla bloklandı.");
+    notifySuccess("Saha belirtilen tarih aralığında başarıyla bloklandı.");
     setBlockReason("");
     await refreshData();
   }
@@ -571,10 +748,10 @@ export default function BusinessCalendarManagementPage() {
     });
     if (!res.ok) {
       const json = (await res.json()) as { error?: { message?: string } };
-      setErrorMsg(json.error?.message ?? "Blokaj kaldırılamadı.");
+      notifyError(json.error?.message ?? "Blokaj kaldırılamadı.");
       return;
     }
-    setFeedback("Blokaj kaldırıldı ve slotlar yeniden açıldı.");
+    notifySuccess("Blokaj kaldırıldı ve slotlar yeniden açıldı.");
     await refreshData();
   }
 
@@ -601,11 +778,11 @@ export default function BusinessCalendarManagementPage() {
 
     const json = (await res.json()) as { error?: { message?: string } };
     if (!res.ok) {
-      setErrorMsg(json.error?.message ?? "Manuel rezervasyon oluşturulamadı.");
+      notifyError(json.error?.message ?? "Manuel rezervasyon oluşturulamadı.");
       return;
     }
 
-    setFeedback("Manuel rezervasyon denetim kaydıyla birlikte oluşturuldu.");
+    notifySuccess("Manuel rezervasyon denetim kaydıyla birlikte oluşturuldu.");
     setManualSlotTarget(null);
     setManualCustomerName("");
     setManualCustomerPhone("");
@@ -616,13 +793,14 @@ export default function BusinessCalendarManagementPage() {
 
   async function handleAdminStatusTransition(
     bookingId: string,
-    targetStatus: "CONFIRMED" | "CANCELLED" | "COMPLETED" | "NO_SHOW"
+    targetStatus: "CONFIRMED" | "CANCELLED" | "COMPLETED" | "NO_SHOW",
+    explicitReason?: string
   ) {
     setFeedback(null);
     setErrorMsg(null);
-    const reason = (transitionReasonById[bookingId] ?? "").trim();
+    const reason = (explicitReason ?? transitionReasonById[bookingId] ?? "").trim();
     if (reason.length < 5) {
-      setErrorMsg("Durum değişikliği için en az 5 karakterlik gerekçe girmelisiniz.");
+      notifyError("Durum değişikliği için en az 5 karakterlik gerekçe girmelisiniz.");
       return;
     }
 
@@ -634,11 +812,11 @@ export default function BusinessCalendarManagementPage() {
 
     const json = (await res.json()) as { error?: { message?: string } };
     if (!res.ok) {
-      setErrorMsg(json.error?.message ?? "Rezervasyon durumu güncellenemedi.");
+      notifyError(json.error?.message ?? "Rezervasyon durumu güncellenemedi.");
       return;
     }
 
-    setFeedback(`Rezervasyon durumu (${targetStatus}) güncellendi ve denetim geçmişine işlendi.`);
+    notifySuccess(`Rezervasyon durumu (${targetStatus}) güncellendi ve denetim geçmişine işlendi.`);
     setTransitionReasonById((prev) => ({ ...prev, [bookingId]: "" }));
     await refreshData();
   }
@@ -648,7 +826,7 @@ export default function BusinessCalendarManagementPage() {
     setErrorMsg(null);
     const reason = (refundReasonById[bookingId] ?? "").trim();
     if (reason.length < 5) {
-      setErrorMsg("Kapora iadesi için en az 5 karakterlik gerekçe girmelisiniz.");
+      notifyError("Kapora iadesi için en az 5 karakterlik gerekçe girmelisiniz.");
       return;
     }
 
@@ -659,10 +837,10 @@ export default function BusinessCalendarManagementPage() {
     });
     const json = (await res.json()) as { error?: { message?: string } };
     if (!res.ok) {
-      setErrorMsg(json.error?.message ?? "Kapora iadesi yapılamadı.");
+      notifyError(json.error?.message ?? "Kapora iadesi yapılamadı.");
       return;
     }
-    setFeedback("Kapora iadesi tamamlandı ve denetim kaydına işlendi.");
+    notifySuccess("Kapora iadesi tamamlandı ve denetim kaydına işlendi.");
     setRefundReasonById((prev) => ({ ...prev, [bookingId]: "" }));
     await refreshData();
   }
@@ -680,10 +858,10 @@ export default function BusinessCalendarManagementPage() {
       error?: { message?: string };
     };
     if (!res.ok || !json.data) {
-      setErrorMsg(json.error?.message ?? "Ödeme uzlaştırması çalıştırılamadı.");
+      notifyError(json.error?.message ?? "Ödeme uzlaştırması çalıştırılamadı.");
       return;
     }
-    setFeedback(
+    notifySuccess(
       `Uzlaştırma tamamlandı: ${json.data.checkedCount} bekleyen deneme incelendi, ${json.data.confirmedCount} onaylandı, ${json.data.failedCount} başarısız işaretlendi, ${json.data.discrepancies.length} uyuşmazlık.`
     );
     await refreshData();
@@ -723,13 +901,13 @@ export default function BusinessCalendarManagementPage() {
       });
       const json = (await res.json()) as { error?: { message?: string } };
       if (!res.ok) {
-        setErrorMsg(json.error?.message ?? "İşletme profili güncellenemedi.");
+        notifyError(json.error?.message ?? "İşletme profili güncellenemedi.");
         return;
       }
-      setFeedback("İşletme profili, iletişim/adres ve varsayılan seans ayarları kaydedildi.");
+      notifySuccess("İşletme profili, iletişim/adres ve varsayılan seans ayarları kaydedildi.");
       await refreshData();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Geçersiz kapora değeri.");
+      notifyError(err instanceof Error ? err.message : "Geçersiz kapora değeri.");
     }
   }
 
@@ -753,13 +931,13 @@ export default function BusinessCalendarManagementPage() {
     });
     const json = (await res.json()) as { error?: { message?: string } };
     if (!res.ok) {
-      setErrorMsg(json.error?.message ?? "Şube eklenemedi.");
+      notifyError(json.error?.message ?? "Şube eklenemedi.");
       return;
     }
     setBranchName("");
     setBranchAddress("");
     setBranchDesc("");
-    setFeedback("Yeni şube başarıyla eklendi.");
+    notifySuccess("Yeni şube başarıyla eklendi.");
     await refreshData();
   }
 
@@ -773,10 +951,12 @@ export default function BusinessCalendarManagementPage() {
     });
     const json = (await res.json()) as { error?: { message?: string } };
     if (!res.ok) {
-      setErrorMsg(json.error?.message ?? "Şube durumu güncellenemedi.");
+      notifyError(json.error?.message ?? "Şube durumu güncellenemedi.");
       return;
     }
-    setFeedback(`"${branch.name}" şubesi ${!branch.isActive ? "aktifleştirildi" : "pasife alındı"}.`);
+    notifySuccess(
+      `"${branch.name}" şubesi ${!branch.isActive ? "aktifleştirildi" : "pasife alındı"}.`
+    );
     await refreshData();
   }
 
@@ -811,13 +991,13 @@ export default function BusinessCalendarManagementPage() {
     });
     const json = (await res.json()) as { error?: { message?: string } };
     if (!res.ok) {
-      setErrorMsg(json.error?.message ?? "Saha eklenemedi.");
+      notifyError(json.error?.message ?? "Saha eklenemedi.");
       return;
     }
     setNewPitchName("");
     setNewPitchDescription("");
     setNewPitchPhotoUrls("");
-    setFeedback("Yeni saha tüm özellik ve medya bilgileriyle eklendi.");
+    notifySuccess("Yeni saha tüm özellik ve medya bilgileriyle eklendi.");
     await refreshData();
   }
 
@@ -831,10 +1011,12 @@ export default function BusinessCalendarManagementPage() {
     });
     const json = (await res.json()) as { error?: { message?: string } };
     if (!res.ok) {
-      setErrorMsg(json.error?.message ?? "Saha durumu güncellenemedi.");
+      notifyError(json.error?.message ?? "Saha durumu güncellenemedi.");
       return;
     }
-    setFeedback(`"${pitch.name}" sahası ${!pitch.isActive ? "aktifleştirildi" : "pasife alındı"}.`);
+    notifySuccess(
+      `"${pitch.name}" sahası ${!pitch.isActive ? "aktifleştirildi" : "pasife alındı"}.`
+    );
     await refreshData();
   }
 
@@ -861,10 +1043,10 @@ export default function BusinessCalendarManagementPage() {
     });
     const json = (await res.json()) as { error?: { message?: string } };
     if (!res.ok) {
-      setErrorMsg(json.error?.message ?? "Çalışma saatleri güncellenemedi.");
+      notifyError(json.error?.message ?? "Çalışma saatleri güncellenemedi.");
       return;
     }
-    setFeedback("Haftalık çalışma saatleri ve maç/adım/tampon ayarları kaydedildi.");
+    notifySuccess("Haftalık çalışma saatleri ve maç/adım/tampon ayarları kaydedildi.");
     await refreshData();
   }
 
@@ -892,13 +1074,13 @@ export default function BusinessCalendarManagementPage() {
       });
       const json = (await res.json()) as { error?: { message?: string } };
       if (!res.ok) {
-        setErrorMsg(json.error?.message ?? "Fiyat kuralları güncellenemedi.");
+        notifyError(json.error?.message ?? "Fiyat kuralları güncellenemedi.");
         return;
       }
-      setFeedback("Gün/saat/saha bazlı fiyat kuralları kuruş hassasiyetinde kaydedildi.");
+      notifySuccess("Gün/saat/saha bazlı fiyat kuralları kuruş hassasiyetinde kaydedildi.");
       await refreshData();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Geçersiz TL tutarı.");
+      notifyError(err instanceof Error ? err.message : "Geçersiz TL tutarı.");
     }
   }
 
@@ -920,459 +1102,501 @@ export default function BusinessCalendarManagementPage() {
       error?: { message?: string };
     };
     if (!res.ok || !json.data) {
-      setErrorMsg(json.error?.message ?? "Bekleme listesi işlenemedi.");
+      notifyError(json.error?.message ?? "Bekleme listesi işlenemedi.");
       return;
     }
-    setFeedback(
+    notifySuccess(
       `Kuyruk işlendi: ${json.data.expiredBookingsCount} süresi dolan rezervasyon, ${json.data.expiredOffersCount} süresi dolan teklif temizlendi; ${json.data.issuedOffersCount} yeni teklif gönderildi.`
     );
     await refreshData();
   }
 
   const branchNameById = new Map(branches.map((b) => [b.id, b.name]));
+  const activePitchesCount = allPitches.filter((p) => p.isActive).length;
 
   return (
-    <main style={{ maxWidth: 1140, margin: "2rem auto", padding: "0 1.25rem", fontFamily: "sans-serif" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem" }}>
+    <main className="admin-page">
+      {/* Stadium Night Admin Hero Header */}
+      <header className="admin-hero">
         <div>
-          <h1 style={{ margin: 0 }}>İşletme, Saha ve Takvim Yönetimi</h1>
-          <p style={{ margin: "0.3rem 0 0", color: "#4b5563" }}>
-            İşletme/şube profilleri, çoklu saha yönetimi, 12:00–05:00 çalışma takvimi, fiyatlandırma ve manuel bloklama.
+          <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
+            <Badge variant="emerald" dot>
+              Tesis Komuta Merkezi
+            </Badge>
+            {role && <Badge variant={role === "OWNER" ? "amber" : "sky"}>{role === "OWNER" ? "İşletme Sahibi" : "Personel"}</Badge>}
+          </div>
+          <h1 className="admin-hero-title">
+            {profName ? `${profName} — İşletme Paneli` : "İşletme, Saha ve Takvim Yönetimi"}
+          </h1>
+          <p className="admin-hero-subtitle">
+            Anlık doluluk ısı haritası, hızlı onay merkezi, 12:00–05:00 takvim bloklamaları, kapora uzlaştırması ve müdavim takımlar.
           </p>
         </div>
-        <div style={{ display: "flex", gap: "1rem" }}>
-          <Link href="/sahalar">Müşteri Görünümü</Link>
-          <Link href="/">← Ana Sayfa</Link>
-        </div>
-      </div>
 
-      {memberships.length > 1 && (
-        <div style={{ marginTop: "1rem" }}>
-          <label>
-            Aktif İşletme:{" "}
-            <select
-              value={tenantId}
-              onChange={(e) => {
-                const chosen = memberships.find((m) => m.tenantId === e.target.value);
-                setTenantId(e.target.value);
-                setRole(chosen?.role ?? null);
-              }}
-            >
-              {memberships.map((m) => (
-                <option key={m.tenantId} value={m.tenantId}>
-                  {m.tenantId} ({m.role})
-                </option>
-              ))}
-            </select>
-          </label>
+        <div className="admin-hero-actions">
+          {memberships.length > 1 && (
+            <label className="admin-tenant-select">
+              <span>İşletme:</span>
+              <select
+                value={tenantId}
+                onChange={(e) => {
+                  const chosen = memberships.find((m) => m.tenantId === e.target.value);
+                  setTenantId(e.target.value);
+                  setRole(chosen?.role ?? null);
+                }}
+              >
+                {memberships.map((m) => (
+                  <option key={m.tenantId} value={m.tenantId}>
+                    {m.tenantId} ({m.role})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <input
+            type="date"
+            aria-label="İşlem tarihi"
+            value={selectedDate}
+            onChange={(e) => setSelectedDate(e.target.value)}
+          />
+          <Link href="/sahalar" className="ui-btn ui-btn-secondary ui-btn-sm">
+            Müşteri Görünümü
+          </Link>
+          <Button size="sm" variant="primary" onClick={() => void refreshData()} loading={loading}>
+            Yenile
+          </Button>
         </div>
-      )}
+      </header>
 
       {errorMsg && (
-        <div role="alert" style={{ marginTop: "1rem", padding: "0.75rem", background: "#fee2e2", color: "#991b1b", borderRadius: 8 }}>
+        <div role="alert" className="admin-alert admin-alert-error">
           {errorMsg}
         </div>
       )}
 
       {feedback && (
-        <div role="status" style={{ marginTop: "1rem", padding: "0.75rem", background: "#dcfce7", color: "#166534", borderRadius: 8 }}>
+        <div role="status" className="admin-alert admin-alert-success">
           {feedback}
         </div>
       )}
 
+      {!tenantId && !loading && (
+        <Card variant="bento">
+          <EmptyState
+            icon={<ShieldCheckIcon size={28} />}
+            title="İşletme Yetkisi Gerekli"
+            description="Bu paneli kullanmak için işletme sahibi (OWNER) veya yetkili personel (STAFF) hesabıyla giriş yapmalısınız."
+            action={
+              <Link href="/giris" className="ui-btn ui-btn-primary">
+                Giriş Yap
+              </Link>
+            }
+          />
+        </Card>
+      )}
+
       {tenantId && (
         <>
-          <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", margin: "1.5rem 0" }}>
+          {/* Sekme Navigasyonu */}
+          <nav className="admin-tabs-bar" aria-label="İşletme paneli sekmeleri">
+            <button
+              type="button"
+              onClick={() => setActiveTab("overview")}
+              className={`admin-tab-btn ${activeTab === "overview" ? "active" : ""}`}
+            >
+              <DashboardIcon size={16} />
+              <span>Genel Bakış</span>
+              {dashboardStats.pendingApprovalsCount > 0 && (
+                <span className="admin-tab-count tabular-nums">
+                  {dashboardStats.pendingApprovalsCount}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => setActiveTab("calendar")}
-              style={{
-                padding: "0.55rem 1rem",
-                cursor: "pointer",
-                fontWeight: activeTab === "calendar" ? 700 : 400,
-              }}
+              className={`admin-tab-btn ${activeTab === "calendar" ? "active" : ""}`}
             >
-              📅 Takvim & Manuel Bloklama
+              <CalendarIcon size={16} />
+              <span>Takvim &amp; Bloklama</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab("payments")}
-              style={{
-                padding: "0.55rem 1rem",
-                cursor: "pointer",
-                fontWeight: activeTab === "payments" ? 700 : 400,
-              }}
+              className={`admin-tab-btn ${activeTab === "payments" ? "active" : ""}`}
             >
-              💳 Kapora & Ödemeler ({tenantPayments.length})
+              <WalletIcon size={16} />
+              <span>Kapora &amp; Ödemeler</span>
+              <span className="admin-tab-count tabular-nums">{tenantPayments.length}</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab("waitlist")}
-              style={{
-                padding: "0.55rem 1rem",
-                cursor: "pointer",
-                fontWeight: activeTab === "waitlist" ? 700 : 400,
-              }}
+              className={`admin-tab-btn ${activeTab === "waitlist" ? "active" : ""}`}
             >
-              ⏳ Bekleme Listesi ({tenantWaitlist.length})
+              <ClockIcon size={16} />
+              <span>Bekleme Listesi</span>
+              <span className="admin-tab-count tabular-nums">{tenantWaitlist.length}</span>
             </button>
             {role === "OWNER" && (
               <>
                 <button
                   type="button"
                   onClick={() => setActiveTab("profile")}
-                  style={{
-                    padding: "0.55rem 1rem",
-                    cursor: "pointer",
-                    fontWeight: activeTab === "profile" ? 700 : 400,
-                  }}
+                  className={`admin-tab-btn ${activeTab === "profile" ? "active" : ""}`}
                 >
-                  🏢 İşletme & Şubeler
+                  <MapPinIcon size={16} />
+                  <span>İşletme &amp; Şubeler</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab("pitches")}
-                  style={{
-                    padding: "0.55rem 1rem",
-                    cursor: "pointer",
-                    fontWeight: activeTab === "pitches" ? 700 : 400,
-                  }}
+                  className={`admin-tab-btn ${activeTab === "pitches" ? "active" : ""}`}
                 >
-                  ⚽ Sahalar ({allPitches.length})
+                  <PitchIcon size={16} />
+                  <span>Sahalar</span>
+                  <span className="admin-tab-count tabular-nums">{allPitches.length}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab("schedule")}
-                  style={{
-                    padding: "0.55rem 1rem",
-                    cursor: "pointer",
-                    fontWeight: activeTab === "schedule" ? 700 : 400,
-                  }}
+                  className={`admin-tab-btn ${activeTab === "schedule" ? "active" : ""}`}
                 >
-                  ⏰ Çalışma Saatleri & Fiyatlar
+                  <ClockIcon size={16} />
+                  <span>Saatler &amp; Fiyatlar</span>
                 </button>
               </>
             )}
-          </div>
+          </nav>
+
+          {/* SEKME 0: GENEL BAKIŞ (BENTO DASHBOARD + ISI HARİTASI + HIZLI ONAY + MÜDAVİM TAKIMLAR) */}
+          {activeTab === "overview" && (
+            <>
+              <AdminBentoDashboard
+                tenantId={tenantId}
+                selectedDate={selectedDate}
+                occupancyPercent={dashboardStats.occupancyPercent}
+                occupiedSlotsCount={dashboardStats.occupiedSlots}
+                totalBookableSlotsCount={dashboardStats.bookableSlots}
+                pendingApprovalsCount={dashboardStats.pendingApprovalsCount}
+                activeWaitlistCount={dashboardStats.activeWaitlistCount}
+                metrics={dashboardStats.metrics}
+                activePitchesCount={activePitchesCount}
+                totalPitchesCount={allPitches.length}
+                onJumpTab={(tab) => setActiveTab(tab)}
+              />
+
+              <OccupancyHeatmap schedules={schedules} selectedDate={selectedDate} />
+
+              <div className="admin-overview-split">
+                <PendingApprovalsCenter
+                  bookings={dayBookings}
+                  selectedDate={selectedDate}
+                  onQuickAction={(id, status, reason) =>
+                    handleAdminStatusTransition(id, status, reason)
+                  }
+                  onOpenCalendarTab={() => setActiveTab("calendar")}
+                />
+
+                <RegularTeamsPanel reportRows={weeklyReport?.rows} />
+              </div>
+            </>
+          )}
 
           {/* SEKME 1: ADMİN TAKVİMİ & MANUEL BLOKLAMA */}
           {activeTab === "calendar" && (
             <>
-              <form
-                onSubmit={handleCreateBlackout}
-                style={{
-                  border: "1px solid #e5e7eb",
-                  borderRadius: 8,
-                  padding: "1rem",
-                  marginBottom: "1.5rem",
-                  background: "#f9fafb",
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
-                  gap: "0.75rem",
-                  alignItems: "end",
-                }}
-              >
-                <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
-                  <span>Blokaj Kapsamı</span>
-                  <select
-                    value={blockPitchId}
-                    onChange={(e) => setBlockPitchId(e.target.value)}
-                    style={{ padding: "0.45rem" }}
-                  >
-                    <option value="">Tüm Sahalar (Genel Tesis Blokajı)</option>
-                    {allPitches.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+              <Card variant="bento">
+                <div className="admin-section-header" style={{ marginBottom: "0.85rem" }}>
+                  <div>
+                    <h2 className="admin-section-title">Manuel Saha Bloklama</h2>
+                    <p className="admin-section-desc">
+                      Bakım, özel turnuva veya hava durumu nedeniyle tek sahayı veya tüm tesisi kapatın.
+                    </p>
+                  </div>
+                </div>
 
-                <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
-                  <span>Başlangıç</span>
-                  <input
-                    type="datetime-local"
-                    required
-                    value={blockStartLocal}
-                    onChange={(e) => setBlockStartLocal(e.target.value)}
-                    style={{ padding: "0.4rem" }}
-                  />
-                </label>
+                <form onSubmit={handleCreateBlackout} className="admin-form-grid">
+                  <label className="admin-form-field">
+                    <span>Blokaj Kapsamı</span>
+                    <select value={blockPitchId} onChange={(e) => setBlockPitchId(e.target.value)}>
+                      <option value="">Tüm Sahalar (Genel Tesis Blokajı)</option>
+                      {allPitches.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
 
-                <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
-                  <span>Bitiş</span>
-                  <input
-                    type="datetime-local"
-                    required
-                    value={blockEndLocal}
-                    onChange={(e) => setBlockEndLocal(e.target.value)}
-                    style={{ padding: "0.4rem" }}
-                  />
-                </label>
+                  <label className="admin-form-field">
+                    <span>Başlangıç</span>
+                    <input
+                      type="datetime-local"
+                      required
+                      value={blockStartLocal}
+                      onChange={(e) => setBlockStartLocal(e.target.value)}
+                    />
+                  </label>
 
-                <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
-                  <span>Bloklama Gerekçesi (Zorunlu)</span>
-                  <input
-                    type="text"
-                    required
-                    minLength={3}
-                    placeholder="Örn: Çim bakımı / Özel turnuva"
-                    value={blockReason}
-                    onChange={(e) => setBlockReason(e.target.value)}
-                    style={{ padding: "0.45rem" }}
-                  />
-                </label>
+                  <label className="admin-form-field">
+                    <span>Bitiş</span>
+                    <input
+                      type="datetime-local"
+                      required
+                      value={blockEndLocal}
+                      onChange={(e) => setBlockEndLocal(e.target.value)}
+                    />
+                  </label>
 
-                <button
-                  type="submit"
-                  style={{
-                    padding: "0.55rem 1rem",
-                    background: "#92400e",
-                    color: "#ffffff",
-                    border: "none",
-                    borderRadius: 6,
-                    cursor: "pointer",
-                  }}
-                >
-                  Sahayı Blokla
-                </button>
-              </form>
+                  <label className="admin-form-field">
+                    <span>Bloklama Gerekçesi (Zorunlu)</span>
+                    <input
+                      type="text"
+                      required
+                      minLength={3}
+                      placeholder="Örn: Çim bakımı / Özel turnuva"
+                      value={blockReason}
+                      onChange={(e) => setBlockReason(e.target.value)}
+                    />
+                  </label>
 
-              <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", marginBottom: "1rem", flexWrap: "wrap" }}>
-                <input
-                  type="date"
-                  value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value)}
-                  style={{ padding: "0.45rem" }}
-                />
-                <select
-                  value={filterPitchId}
-                  onChange={(e) => setFilterPitchId(e.target.value)}
-                  style={{ padding: "0.45rem" }}
-                >
-                  <option value="">Tüm Sahalar</option>
-                  {allPitches.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => setViewMode("day")}
-                  style={{ padding: "0.45rem 0.85rem", fontWeight: viewMode === "day" ? 700 : 400 }}
-                >
-                  Günlük
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode("week")}
-                  style={{ padding: "0.45rem 0.85rem", fontWeight: viewMode === "week" ? 700 : 400 }}
-                >
-                  Haftalık (7 Gün)
-                </button>
-              </div>
+                  <Button type="submit" variant="amber">
+                    Sahayı Blokla
+                  </Button>
+                </form>
+              </Card>
+
+              <Card variant="glass" padding="sm">
+                <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap", justifyContent: "space-between" }}>
+                  <div style={{ display: "flex", gap: "0.65rem", alignItems: "center", flexWrap: "wrap" }}>
+                    <input
+                      type="date"
+                      value={selectedDate}
+                      onChange={(e) => setSelectedDate(e.target.value)}
+                    />
+                    <select
+                      value={filterPitchId}
+                      onChange={(e) => setFilterPitchId(e.target.value)}
+                    >
+                      <option value="">Tüm Sahalar</option>
+                      {allPitches.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="admin-segmented">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("day")}
+                      className={`admin-seg-btn ${viewMode === "day" ? "active" : ""}`}
+                    >
+                      Günlük
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("week")}
+                      className={`admin-seg-btn ${viewMode === "week" ? "active" : ""}`}
+                    >
+                      Haftalık (7 Gün)
+                    </button>
+                  </div>
+                </div>
+              </Card>
 
               {loading ? (
-                <p>Takvim yükleniyor...</p>
+                <div style={{ display: "grid", gap: "1rem" }}>
+                  <CardSkeleton />
+                  <CardSkeleton />
+                </div>
               ) : schedules.length === 0 ? (
-                <p>Henüz tanımlı saha bulunmuyor.</p>
+                <Card variant="bento">
+                  <EmptyState
+                    icon={<PitchIcon size={26} />}
+                    title="Henüz tanımlı saha bulunmuyor"
+                    description="Sahalar sekmesinden ilk halısahanızı tanımlayarak takvimi aktif hale getirebilirsiniz."
+                  />
+                </Card>
               ) : (
                 schedules.map(({ pitch, branchName, days }) => (
-                  <section
-                    key={pitch.id}
-                    style={{ border: "1px solid #d1d5db", borderRadius: 8, padding: "1rem", marginBottom: "1.5rem" }}
-                  >
-                    <h3 style={{ marginTop: 0 }}>
-                      {pitch.name} <span style={{ fontWeight: 400, color: "#6b7280" }}>({branchName})</span>
-                      {!pitch.isActive && (
-                        <span style={{ marginLeft: "0.5rem", fontSize: "0.8rem", color: "#991b1b" }}>[Pasif Saha]</span>
-                      )}
-                    </h3>
+                  <Card key={pitch.id} variant="bento">
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap", marginBottom: "0.95rem" }}>
+                      <h3 style={{ margin: 0 }}>{pitch.name}</h3>
+                      <Badge variant="neutral">{branchName}</Badge>
+                      {!pitch.isActive && <Badge variant="danger">Pasif Saha</Badge>}
+                    </div>
+
                     {days.map((day) => (
-                      <div key={day.businessDate} style={{ marginBottom: "1rem" }}>
-                        <div style={{ fontWeight: 700, marginBottom: "0.4rem" }}>
+                      <div key={day.businessDate} style={{ marginBottom: "1.1rem" }}>
+                        <div style={{ fontWeight: 700, fontSize: "0.9rem", marginBottom: "0.55rem", color: "var(--text-secondary)" }} className="tabular-nums">
                           📅 {day.businessDate} ({day.isDayClosed ? "Kapalı Gün" : `${day.openTime} – ${day.closeTime}`})
                         </div>
-                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(185px, 1fr))", gap: "0.5rem" }}>
-                          {day.slots.map((slot) => (
-                            <div
-                              key={slot.startTimeUtc}
-                              style={{
-                                border: "1px solid #e5e7eb",
-                                borderRadius: 6,
-                                padding: "0.55rem",
-                                background:
-                                  slot.status === "AVAILABLE"
-                                    ? "#f0fdf4"
-                                    : slot.status === "OCCUPIED"
-                                      ? "#fef2f2"
-                                      : slot.status === "BLACKOUT"
-                                        ? "#fffbeb"
-                                        : "#f3f4f6",
-                              }}
-                            >
-                              <div style={{ fontWeight: 700 }}>
-                                {slot.localStartTime} – {slot.localEndTime}
-                              </div>
-                              <div style={{ fontSize: "0.8rem" }}>{slot.statusLabel}</div>
-                              {slot.bookedByLabel && (
-                                <div style={{ fontSize: "0.78rem", color: "#991b1b" }}>👤 {slot.bookedByLabel}</div>
-                              )}
-                              {slot.priceInCents !== null && (
-                                <div style={{ fontSize: "0.78rem", color: "#374151" }}>
-                                  {kurusToTlString(slot.priceInCents)}
+                        <div className="admin-slot-grid">
+                          {day.slots.map((slot) => {
+                            const statusCls =
+                              slot.status === "AVAILABLE"
+                                ? "admin-slot-available"
+                                : slot.status === "OCCUPIED"
+                                  ? "admin-slot-occupied"
+                                  : slot.status === "BLACKOUT"
+                                    ? "admin-slot-blackout"
+                                    : "admin-slot-closed";
+                            return (
+                              <div key={slot.startTimeUtc} className={`admin-slot-card ${statusCls}`}>
+                                <div style={{ fontWeight: 800, fontSize: "0.92rem" }} className="tabular-nums">
+                                  {slot.localStartTime} – {slot.localEndTime}
                                 </div>
-                              )}
-                              {slot.status === "AVAILABLE" && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setManualSlotTarget({
-                                      pitchId: pitch.id,
-                                      pitchName: pitch.name,
-                                      businessDate: day.businessDate,
-                                      localStartTime: slot.localStartTime,
-                                      localEndTime: slot.localEndTime,
-                                      startTimeUtc: slot.startTimeUtc,
-                                      endTimeUtc: slot.endTimeUtc,
-                                    })
-                                  }
-                                  style={{
-                                    marginTop: "0.35rem",
-                                    fontSize: "0.75rem",
-                                    padding: "0.25rem 0.5rem",
-                                    background: "#166534",
-                                    color: "#ffffff",
-                                    border: "none",
-                                    borderRadius: 4,
-                                    cursor: "pointer",
-                                  }}
-                                >
-                                  + Manuel Rezervasyon
-                                </button>
-                              )}
-                              {slot.status === "BLACKOUT" && slot.blackoutId && (
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeleteBlackout(slot.blackoutId!)}
-                                  style={{ marginTop: "0.35rem", fontSize: "0.75rem", cursor: "pointer" }}
-                                >
-                                  Blokajı Kaldır
-                                </button>
-                              )}
-                            </div>
-                          ))}
+                                <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                                  {slot.statusLabel}
+                                </div>
+                                {slot.bookedByLabel && (
+                                  <div style={{ fontSize: "0.78rem", color: "var(--danger-bright)", fontWeight: 600 }}>
+                                    👤 {slot.bookedByLabel}
+                                  </div>
+                                )}
+                                {slot.priceInCents !== null && (
+                                  <div style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--primary-bright)" }} className="tabular-nums">
+                                    {kurusToTlString(slot.priceInCents)}
+                                  </div>
+                                )}
+                                {slot.status === "AVAILABLE" && (
+                                  <Button
+                                    size="sm"
+                                    variant="primary"
+                                    style={{ marginTop: "0.35rem" }}
+                                    onClick={() =>
+                                      setManualSlotTarget({
+                                        pitchId: pitch.id,
+                                        pitchName: pitch.name,
+                                        businessDate: day.businessDate,
+                                        localStartTime: slot.localStartTime,
+                                        localEndTime: slot.localEndTime,
+                                        startTimeUtc: slot.startTimeUtc,
+                                        endTimeUtc: slot.endTimeUtc,
+                                      })
+                                    }
+                                  >
+                                    + Manuel Rezervasyon
+                                  </Button>
+                                )}
+                                {slot.status === "BLACKOUT" && slot.blackoutId && (
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    style={{ marginTop: "0.35rem" }}
+                                    onClick={() => void handleDeleteBlackout(slot.blackoutId!)}
+                                  >
+                                    Blokajı Kaldır
+                                  </Button>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     ))}
-                  </section>
+                  </Card>
                 ))
               )}
 
               {manualSlotTarget && (
-                <form
-                  onSubmit={handleCreateManualBooking}
-                  style={{
-                    border: "2px solid #166534",
-                    borderRadius: 8,
-                    padding: "1.1rem",
-                    marginBottom: "1.5rem",
-                    background: "#f0fdf4",
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
-                    <strong>
-                      ➕ Manuel Rezervasyon Oluştur: {manualSlotTarget.pitchName} ({manualSlotTarget.businessDate}{" "}
-                      {manualSlotTarget.localStartTime} – {manualSlotTarget.localEndTime})
-                    </strong>
-                    <button type="button" onClick={() => setManualSlotTarget(null)}>
-                      Kapat
-                    </button>
-                  </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "0.75rem" }}>
-                    <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
-                      <span>Müşteri / Takım Adı (Zorunlu)</span>
-                      <input
-                        type="text"
-                        required
-                        minLength={2}
-                        value={manualCustomerName}
-                        onChange={(e) => setManualCustomerName(e.target.value)}
-                        placeholder="Örn: Moda Yıldızları"
-                        style={{ padding: "0.45rem" }}
-                      />
-                    </label>
-                    <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
-                      <span>Telefon (İsteğe Bağlı)</span>
-                      <input
-                        type="text"
-                        value={manualCustomerPhone}
-                        onChange={(e) => setManualCustomerPhone(e.target.value)}
-                        placeholder="+905551112233"
-                        style={{ padding: "0.45rem" }}
-                      />
-                    </label>
-                    <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
-                      <span>Başlangıç Durumu</span>
-                      <select
-                        value={manualInitialStatus}
-                        onChange={(e) =>
-                          setManualInitialStatus(e.target.value as "DEPOSIT_PENDING" | "CONFIRMED")
-                        }
-                        style={{ padding: "0.45rem" }}
-                      >
-                        <option value="DEPOSIT_PENDING">Revize (Kapora Bekleniyor)</option>
-                        <option value="CONFIRMED">Kesinleşti (Elden Kapora Alındı)</option>
-                      </select>
-                    </label>
-                    <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
-                      <span>Manuel Kayıt Gerekçesi (Zorunlu)</span>
-                      <input
-                        type="text"
-                        required
-                        minLength={5}
-                        value={manualReason}
-                        onChange={(e) => setManualReason(e.target.value)}
-                        placeholder="Örn: Telefonla aradı, gişede nakit kapora"
-                        style={{ padding: "0.45rem" }}
-                      />
-                    </label>
-                    <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
-                      <span>Ek Not</span>
-                      <input
-                        type="text"
-                        value={manualNotes}
-                        onChange={(e) => setManualNotes(e.target.value)}
-                        style={{ padding: "0.45rem" }}
-                      />
-                    </label>
-                  </div>
-                  <button
-                    type="submit"
-                    style={{
-                      marginTop: "0.85rem",
-                      padding: "0.5rem 1.1rem",
-                      background: "#166534",
-                      color: "#ffffff",
-                      border: "none",
-                      borderRadius: 6,
-                      fontWeight: 700,
-                      cursor: "pointer",
-                    }}
-                  >
-                    Manuel Rezervasyonu Kaydet
-                  </button>
-                </form>
+                <Card variant="highlight">
+                  <form onSubmit={handleCreateManualBooking}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", marginBottom: "0.9rem", flexWrap: "wrap" }}>
+                      <div>
+                        <Badge variant="emerald">Manuel Kayıt</Badge>
+                        <h3 style={{ margin: "0.3rem 0 0" }} className="tabular-nums">
+                          {manualSlotTarget.pitchName} ({manualSlotTarget.businessDate}{" "}
+                          {manualSlotTarget.localStartTime} – {manualSlotTarget.localEndTime})
+                        </h3>
+                      </div>
+                      <Button size="sm" variant="ghost" onClick={() => setManualSlotTarget(null)}>
+                        Kapat
+                      </Button>
+                    </div>
+
+                    <div className="admin-form-grid">
+                      <label className="admin-form-field">
+                        <span>Müşteri / Takım Adı (Zorunlu)</span>
+                        <input
+                          type="text"
+                          required
+                          minLength={2}
+                          value={manualCustomerName}
+                          onChange={(e) => setManualCustomerName(e.target.value)}
+                          placeholder="Örn: Moda Yıldızları"
+                        />
+                      </label>
+                      <label className="admin-form-field">
+                        <span>Telefon (İsteğe Bağlı)</span>
+                        <input
+                          type="text"
+                          value={manualCustomerPhone}
+                          onChange={(e) => setManualCustomerPhone(e.target.value)}
+                          placeholder="+905551112233"
+                        />
+                      </label>
+                      <label className="admin-form-field">
+                        <span>Başlangıç Durumu</span>
+                        <select
+                          value={manualInitialStatus}
+                          onChange={(e) =>
+                            setManualInitialStatus(e.target.value as "DEPOSIT_PENDING" | "CONFIRMED")
+                          }
+                        >
+                          <option value="DEPOSIT_PENDING">Revize (Kapora Bekleniyor)</option>
+                          <option value="CONFIRMED">Kesinleşti (Elden Kapora Alındı)</option>
+                        </select>
+                      </label>
+                      <label className="admin-form-field">
+                        <span>Manuel Kayıt Gerekçesi (Zorunlu)</span>
+                        <input
+                          type="text"
+                          required
+                          minLength={5}
+                          value={manualReason}
+                          onChange={(e) => setManualReason(e.target.value)}
+                          placeholder="Örn: Telefonla aradı, gişede nakit kapora"
+                        />
+                      </label>
+                      <label className="admin-form-field">
+                        <span>Ek Not</span>
+                        <input
+                          type="text"
+                          value={manualNotes}
+                          onChange={(e) => setManualNotes(e.target.value)}
+                        />
+                      </label>
+                    </div>
+
+                    <div style={{ marginTop: "1rem" }}>
+                      <Button type="submit" variant="primary">
+                        Manuel Rezervasyonu Kaydet
+                      </Button>
+                    </div>
+                  </form>
+                </Card>
               )}
 
               {/* Seçili Günün Rezervasyon Operasyonları & Denetim Geçmişi */}
-              <section style={{ border: "1px solid #d1d5db", borderRadius: 8, padding: "1rem", marginTop: "1rem" }}>
-                <h3 style={{ marginTop: 0 }}>
-                  📋 Seçili Gün Rezervasyonları ve Durum Yönetimi ({selectedDate})
-                </h3>
+              <Card variant="bento">
+                <div className="admin-section-header">
+                  <div>
+                    <h2 className="admin-section-title">
+                      Seçili Gün Rezervasyonları ve Durum Yönetimi ({selectedDate})
+                    </h2>
+                    <p className="admin-section-desc">
+                      Tüm durum geçişleri gerekçeli olarak denetim geçmişine (audit trail) kaydedilir.
+                    </p>
+                  </div>
+                  <Badge variant="neutral">{dayBookings.length} Kayıt</Badge>
+                </div>
+
                 {dayBookings.length === 0 ? (
-                  <p style={{ color: "#6b7280", margin: 0 }}>Bu tarihte henüz rezervasyon kaydı bulunmuyor.</p>
+                  <p className="admin-empty-inline">Bu tarihte henüz rezervasyon kaydı bulunmuyor.</p>
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
                     {dayBookings.map(({ booking: b, events }) => {
@@ -1383,37 +1607,42 @@ export default function BusinessCalendarManagementPage() {
                         b.status === "NO_SHOW";
 
                       return (
-                        <div
-                          key={b.id}
-                          style={{
-                            border: "1px solid #e5e7eb",
-                            borderRadius: 8,
-                            padding: "0.85rem",
-                            background: "#f9fafb",
-                          }}
-                        >
+                        <div key={b.id} className="admin-list-card">
                           <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
                             <div>
-                              <strong>
+                              <strong className="tabular-nums">
                                 {b.pitchName} • {b.localStartTime} – {b.localEndTime}
                               </strong>{" "}
-                              <span style={{ color: "#4b5563", fontSize: "0.9rem" }}>
+                              <span style={{ color: "var(--text-muted)", fontSize: "0.88rem" }}>
                                 ({b.userFullName ?? "Müşteri"})
                               </span>
-                              <div style={{ fontSize: "0.85rem", color: "#374151", marginTop: "0.2rem" }}>
-                                Durum: <strong>{b.statusLabel}</strong> • Toplam: {kurusToTlString(b.totalPriceInCents)} • Kapora:{" "}
-                                {kurusToTlString(b.depositPriceInCents)}
+                              <div style={{ fontSize: "0.84rem", color: "var(--text-secondary)", marginTop: "0.25rem" }} className="tabular-nums">
+                                Toplam: <strong>{kurusToTlString(b.totalPriceInCents)}</strong> • Kapora:{" "}
+                                <strong style={{ color: "var(--primary-bright)" }}>
+                                  {kurusToTlString(b.depositPriceInCents)}
+                                </strong>
                               </div>
                               {b.notes && (
-                                <div style={{ fontSize: "0.82rem", color: "#4b5563", marginTop: "0.15rem" }}>
+                                <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginTop: "0.2rem" }}>
                                   📝 {b.notes}
                                 </div>
                               )}
                             </div>
+                            <Badge
+                              variant={
+                                b.status === "CONFIRMED" || b.status === "COMPLETED"
+                                  ? "emerald"
+                                  : b.status === "DEPOSIT_PENDING" || b.status === "HOLD"
+                                    ? "amber"
+                                    : "danger"
+                              }
+                            >
+                              {b.statusLabel}
+                            </Badge>
                           </div>
 
                           {!isTerminal && (
-                            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center", marginTop: "0.65rem" }}>
+                            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center", marginTop: "0.35rem" }}>
                               <input
                                 type="text"
                                 placeholder="İşlem gerekçesi (en az 5 karakter, zorunlu)"
@@ -1424,48 +1653,48 @@ export default function BusinessCalendarManagementPage() {
                                     [b.id]: e.target.value,
                                   }))
                                 }
-                                style={{ flex: "1 1 240px", padding: "0.4rem" }}
+                                style={{ flex: "1 1 240px" }}
                               />
                               {b.status === "DEPOSIT_PENDING" && (
-                                <button
-                                  type="button"
+                                <Button
+                                  size="sm"
+                                  variant="primary"
                                   onClick={() => void handleAdminStatusTransition(b.id, "CONFIRMED")}
-                                  style={{ padding: "0.4rem 0.75rem", cursor: "pointer" }}
                                 >
                                   Kesinleştir
-                                </button>
+                                </Button>
                               )}
                               {b.status === "CONFIRMED" && (
                                 <>
-                                  <button
-                                    type="button"
+                                  <Button
+                                    size="sm"
+                                    variant="primary"
                                     onClick={() => void handleAdminStatusTransition(b.id, "COMPLETED")}
-                                    style={{ padding: "0.4rem 0.75rem", cursor: "pointer" }}
                                   >
                                     Tamamlandı (Geldi)
-                                  </button>
-                                  <button
-                                    type="button"
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="amber"
                                     onClick={() => void handleAdminStatusTransition(b.id, "NO_SHOW")}
-                                    style={{ padding: "0.4rem 0.75rem", cursor: "pointer" }}
                                   >
                                     Gelinmedi (No-Show)
-                                  </button>
+                                  </Button>
                                 </>
                               )}
-                              <button
-                                type="button"
+                              <Button
+                                size="sm"
+                                variant="danger"
                                 onClick={() => void handleAdminStatusTransition(b.id, "CANCELLED")}
-                                style={{ padding: "0.4rem 0.75rem", color: "#991b1b", cursor: "pointer" }}
                               >
                                 İptal Et
-                              </button>
+                              </Button>
                             </div>
                           )}
 
                           {events.length > 0 && (
-                            <details style={{ marginTop: "0.55rem", fontSize: "0.8rem", color: "#4b5563" }}>
-                              <summary style={{ cursor: "pointer" }}>
+                            <details style={{ marginTop: "0.3rem", fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                              <summary style={{ cursor: "pointer", fontWeight: 600 }}>
                                 Denetim Geçmişi ({events.length} kayıt)
                               </summary>
                               <ul style={{ margin: "0.4rem 0 0", paddingLeft: "1.1rem" }}>
@@ -1489,209 +1718,224 @@ export default function BusinessCalendarManagementPage() {
                     })}
                   </div>
                 )}
-              </section>
+              </Card>
             </>
           )}
 
           {/* SEKME 2: İŞLETME PROFİLİ VE ŞUBELER */}
           {activeTab === "profile" && role === "OWNER" && (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: "1.5rem" }}>
-              <form onSubmit={handleSaveTenantProfile} style={{ border: "1px solid #e5e7eb", borderRadius: 8, padding: "1.1rem" }}>
-                <h3 style={{ marginTop: 0 }}>İşletme Profili, İletişim ve Seans Varsayılanları</h3>
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
-                  <label>
-                    İşletme Adı:
-                    <input type="text" required minLength={2} value={profName} onChange={(e) => setProfName(e.target.value)} style={{ width: "100%", padding: "0.45rem" }} />
+            <div className="admin-two-col">
+              <Card variant="bento">
+                <form onSubmit={handleSaveTenantProfile} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+                  <h3 style={{ margin: 0 }}>İşletme Profili, İletişim ve Seans Varsayılanları</h3>
+                  <label className="admin-form-field">
+                    <span>İşletme Adı</span>
+                    <input type="text" required minLength={2} value={profName} onChange={(e) => setProfName(e.target.value)} />
                   </label>
-                  <label>
-                    Açıklama:
-                    <textarea rows={2} value={profDesc} onChange={(e) => setProfDesc(e.target.value)} style={{ width: "100%", padding: "0.45rem" }} />
+                  <label className="admin-form-field">
+                    <span>Açıklama</span>
+                    <textarea rows={2} value={profDesc} onChange={(e) => setProfDesc(e.target.value)} />
                   </label>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}>
-                    <label>
-                      İletişim E-posta:
-                      <input type="email" value={profEmail} onChange={(e) => setProfEmail(e.target.value)} style={{ width: "100%", padding: "0.45rem" }} />
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
+                    <label className="admin-form-field">
+                      <span>İletişim E-posta</span>
+                      <input type="email" value={profEmail} onChange={(e) => setProfEmail(e.target.value)} />
                     </label>
-                    <label>
-                      İletişim Telefonu:
-                      <input type="text" placeholder="+902165550000" value={profPhone} onChange={(e) => setProfPhone(e.target.value)} style={{ width: "100%", padding: "0.45rem" }} />
-                    </label>
-                  </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}>
-                    <label>
-                      İl:
-                      <input type="text" value={profCity} onChange={(e) => setProfCity(e.target.value)} style={{ width: "100%", padding: "0.45rem" }} />
-                    </label>
-                    <label>
-                      İlçe:
-                      <input type="text" value={profDistrict} onChange={(e) => setProfDistrict(e.target.value)} style={{ width: "100%", padding: "0.45rem" }} />
+                    <label className="admin-form-field">
+                      <span>İletişim Telefonu</span>
+                      <input type="text" placeholder="+902165550000" value={profPhone} onChange={(e) => setProfPhone(e.target.value)} />
                     </label>
                   </div>
-                  <label>
-                    Açık Adres:
-                    <input type="text" value={profAddress} onChange={(e) => setProfAddress(e.target.value)} style={{ width: "100%", padding: "0.45rem" }} />
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
+                    <label className="admin-form-field">
+                      <span>İl</span>
+                      <input type="text" value={profCity} onChange={(e) => setProfCity(e.target.value)} />
+                    </label>
+                    <label className="admin-form-field">
+                      <span>İlçe</span>
+                      <input type="text" value={profDistrict} onChange={(e) => setProfDistrict(e.target.value)} />
+                    </label>
+                  </div>
+                  <label className="admin-form-field">
+                    <span>Açık Adres</span>
+                    <input type="text" value={profAddress} onChange={(e) => setProfAddress(e.target.value)} />
                   </label>
-                  <label>
-                    Logo URL (HTTPS veya /...):
-                    <input type="text" placeholder="https://..." value={profLogoUrl} onChange={(e) => setProfLogoUrl(e.target.value)} style={{ width: "100%", padding: "0.45rem" }} />
+                  <label className="admin-form-field">
+                    <span>Logo URL (HTTPS veya /...)</span>
+                    <input type="text" placeholder="https://..." value={profLogoUrl} onChange={(e) => setProfLogoUrl(e.target.value)} />
                   </label>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}>
-                    <label>
-                      Kapora Modeli:
-                      <select value={profDepositType} onChange={(e) => setProfDepositType(e.target.value as "PERCENTAGE" | "FIXED")} style={{ width: "100%", padding: "0.45rem" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
+                    <label className="admin-form-field">
+                      <span>Kapora Modeli</span>
+                      <select value={profDepositType} onChange={(e) => setProfDepositType(e.target.value as "PERCENTAGE" | "FIXED")}>
                         <option value="PERCENTAGE">Yüzde (%)</option>
                         <option value="FIXED">Sabit Tutar (TL)</option>
                       </select>
                     </label>
-                    <label>
-                      {profDepositType === "PERCENTAGE" ? "Kapora Oranı (%)" : "Sabit Kapora (TL)"}:
-                      <input type="number" min={1} required value={profDepositInput} onChange={(e) => setProfDepositInput(e.target.value)} style={{ width: "100%", padding: "0.45rem" }} />
+                    <label className="admin-form-field">
+                      <span>{profDepositType === "PERCENTAGE" ? "Kapora Oranı (%)" : "Sabit Kapora (TL)"}</span>
+                      <input type="number" min={1} required value={profDepositInput} onChange={(e) => setProfDepositInput(e.target.value)} />
                     </label>
                   </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}>
-                    <label>
-                      Kapora Son Ödeme Süresi (dk):
-                      <input type="number" min={5} max={60} value={profDepositTimeLimit} onChange={(e) => setProfDepositTimeLimit(Number(e.target.value))} style={{ width: "100%", padding: "0.45rem" }} />
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
+                    <label className="admin-form-field">
+                      <span>Kapora Son Ödeme (dk)</span>
+                      <input type="number" min={5} max={60} value={profDepositTimeLimit} onChange={(e) => setProfDepositTimeLimit(Number(e.target.value))} />
                     </label>
-                    <label>
-                      Geçici Slot Kilidi / Hold Süresi (dk):
-                      <input type="number" min={2} max={15} value={profHoldTimeLimit} onChange={(e) => setProfHoldTimeLimit(Number(e.target.value))} style={{ width: "100%", padding: "0.45rem" }} />
-                    </label>
-                  </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0.5rem" }}>
-                    <label>
-                      Maç Süresi (dk):
-                      <input type="number" min={30} max={240} value={profSlotDuration} onChange={(e) => setProfSlotDuration(Number(e.target.value))} style={{ width: "100%", padding: "0.45rem" }} />
-                    </label>
-                    <label>
-                      Başlangıç Adımı (dk):
-                      <input type="number" min={15} max={240} value={profStartInterval} onChange={(e) => setProfStartInterval(Number(e.target.value))} style={{ width: "100%", padding: "0.45rem" }} />
-                    </label>
-                    <label>
-                      Tampon Süre (dk):
-                      <input type="number" min={0} max={60} value={profBufferMinutes} onChange={(e) => setProfBufferMinutes(Number(e.target.value))} style={{ width: "100%", padding: "0.45rem" }} />
+                    <label className="admin-form-field">
+                      <span>Hold / Kilit Süresi (dk)</span>
+                      <input type="number" min={2} max={15} value={profHoldTimeLimit} onChange={(e) => setProfHoldTimeLimit(Number(e.target.value))} />
                     </label>
                   </div>
-                  <button type="submit" style={{ padding: "0.6rem", cursor: "pointer", fontWeight: 600 }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0.55rem" }}>
+                    <label className="admin-form-field">
+                      <span>Maç (dk)</span>
+                      <input type="number" min={30} max={240} value={profSlotDuration} onChange={(e) => setProfSlotDuration(Number(e.target.value))} />
+                    </label>
+                    <label className="admin-form-field">
+                      <span>Adım (dk)</span>
+                      <input type="number" min={15} max={240} value={profStartInterval} onChange={(e) => setProfStartInterval(Number(e.target.value))} />
+                    </label>
+                    <label className="admin-form-field">
+                      <span>Tampon (dk)</span>
+                      <input type="number" min={0} max={60} value={profBufferMinutes} onChange={(e) => setProfBufferMinutes(Number(e.target.value))} />
+                    </label>
+                  </div>
+                  <Button type="submit" variant="primary" fullWidth>
                     İşletme Profilini Kaydet
-                  </button>
-                </div>
-              </form>
+                  </Button>
+                </form>
+              </Card>
 
               <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
-                <section style={{ border: "1px solid #e5e7eb", borderRadius: 8, padding: "1.1rem" }}>
+                <Card variant="bento">
                   <h3 style={{ marginTop: 0 }}>Mevcut Şubeler ({branches.length})</h3>
                   {branches.length === 0 ? (
-                    <p style={{ color: "#6b7280" }}>Henüz şube eklenmedi.</p>
+                    <p className="admin-empty-inline">Henüz şube eklenmedi.</p>
                   ) : (
-                    <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
                       {branches.map((b) => (
-                        <li key={b.id} style={{ border: "1px solid #e5e7eb", borderRadius: 6, padding: "0.65rem", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+                        <div key={b.id} className="admin-list-card" style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                           <div>
-                            <strong>{b.name}</strong> ({b.district}/{b.city})
-                            <div style={{ fontSize: "0.82rem", color: "#4b5563" }}>
-                              {b.address ?? ""} {b.phone ? `• ${b.phone}` : ""}
+                            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                              <strong>{b.name}</strong>
+                              <Badge variant={b.isActive ? "emerald" : "neutral"}>
+                                {b.isActive ? "Aktif" : "Pasif"}
+                              </Badge>
+                            </div>
+                            <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginTop: "0.2rem" }}>
+                              {b.district}/{b.city} {b.address ? `• ${b.address}` : ""} {b.phone ? `• ${b.phone}` : ""}
                             </div>
                           </div>
-                          <button type="button" onClick={() => void handleToggleBranchActive(b)} style={{ padding: "0.35rem 0.65rem", cursor: "pointer" }}>
+                          <Button size="sm" variant="secondary" onClick={() => void handleToggleBranchActive(b)}>
                             {b.isActive ? "Pasife Al" : "Aktifleştir"}
-                          </button>
-                        </li>
+                          </Button>
+                        </div>
                       ))}
-                    </ul>
+                    </div>
                   )}
-                </section>
+                </Card>
 
-                <form onSubmit={handleCreateBranch} style={{ border: "1px solid #e5e7eb", borderRadius: 8, padding: "1.1rem" }}>
-                  <h3 style={{ marginTop: 0 }}>Yeni Şube Ekle</h3>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-                    <label>
-                      Şube Adı:
-                      <input type="text" required minLength={2} placeholder="Örn: Ataşehir Şubesi" value={branchName} onChange={(e) => setBranchName(e.target.value)} style={{ width: "100%", padding: "0.45rem" }} />
+                <Card variant="bento">
+                  <form onSubmit={handleCreateBranch} style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
+                    <h3 style={{ margin: 0 }}>Yeni Şube Ekle</h3>
+                    <label className="admin-form-field">
+                      <span>Şube Adı</span>
+                      <input type="text" required minLength={2} placeholder="Örn: Ataşehir Şubesi" value={branchName} onChange={(e) => setBranchName(e.target.value)} />
                     </label>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}>
-                      <label>
-                        İl:
-                        <input type="text" required minLength={2} value={branchCity} onChange={(e) => setBranchCity(e.target.value)} style={{ width: "100%", padding: "0.45rem" }} />
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
+                      <label className="admin-form-field">
+                        <span>İl</span>
+                        <input type="text" required minLength={2} value={branchCity} onChange={(e) => setBranchCity(e.target.value)} />
                       </label>
-                      <label>
-                        İlçe:
-                        <input type="text" required minLength={2} value={branchDistrict} onChange={(e) => setBranchDistrict(e.target.value)} style={{ width: "100%", padding: "0.45rem" }} />
+                      <label className="admin-form-field">
+                        <span>İlçe</span>
+                        <input type="text" required minLength={2} value={branchDistrict} onChange={(e) => setBranchDistrict(e.target.value)} />
                       </label>
                     </div>
-                    <label>
-                      Açık Adres:
-                      <input type="text" value={branchAddress} onChange={(e) => setBranchAddress(e.target.value)} style={{ width: "100%", padding: "0.45rem" }} />
+                    <label className="admin-form-field">
+                      <span>Açık Adres</span>
+                      <input type="text" value={branchAddress} onChange={(e) => setBranchAddress(e.target.value)} />
                     </label>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}>
-                      <label>
-                        Telefon:
-                        <input type="text" placeholder="+902165550000" value={branchPhone} onChange={(e) => setBranchPhone(e.target.value)} style={{ width: "100%", padding: "0.45rem" }} />
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
+                      <label className="admin-form-field">
+                        <span>Telefon</span>
+                        <input type="text" placeholder="+902165550000" value={branchPhone} onChange={(e) => setBranchPhone(e.target.value)} />
                       </label>
-                      <label>
-                        E-posta:
-                        <input type="email" value={branchEmail} onChange={(e) => setBranchEmail(e.target.value)} style={{ width: "100%", padding: "0.45rem" }} />
+                      <label className="admin-form-field">
+                        <span>E-posta</span>
+                        <input type="email" value={branchEmail} onChange={(e) => setBranchEmail(e.target.value)} />
                       </label>
                     </div>
-                    <label>
-                      Şube Açıklaması:
-                      <input type="text" value={branchDesc} onChange={(e) => setBranchDesc(e.target.value)} style={{ width: "100%", padding: "0.45rem" }} />
+                    <label className="admin-form-field">
+                      <span>Şube Açıklaması</span>
+                      <input type="text" value={branchDesc} onChange={(e) => setBranchDesc(e.target.value)} />
                     </label>
-                    <button type="submit" style={{ padding: "0.55rem", cursor: "pointer", fontWeight: 600 }}>
+                    <Button type="submit" variant="primary" fullWidth>
                       Şube Oluştur
-                    </button>
-                  </div>
-                </form>
+                    </Button>
+                  </form>
+                </Card>
               </div>
             </div>
           )}
 
           {/* SEKME 3: SAHALAR */}
           {activeTab === "pitches" && role === "OWNER" && (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: "1.5rem" }}>
-              <section style={{ border: "1px solid #e5e7eb", borderRadius: 8, padding: "1.1rem" }}>
+            <div className="admin-two-col">
+              <Card variant="bento">
                 <h3 style={{ marginTop: 0 }}>Tanımlı Sahalar ({allPitches.length})</h3>
                 {allPitches.length === 0 ? (
-                  <p style={{ color: "#6b7280" }}>Henüz saha eklenmemiş. Önce bir şube oluşturup saha tanımlayabilirsiniz.</p>
+                  <p className="admin-empty-inline">
+                    Henüz saha eklenmemiş. Önce bir şube oluşturup saha tanımlayabilirsiniz.
+                  </p>
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
                     {allPitches.map((p) => (
-                      <div key={p.id} style={{ border: "1px solid #d1d5db", borderRadius: 6, padding: "0.75rem" }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                          <strong>
-                            {p.name} {!p.isActive ? "(Pasif)" : ""}
-                          </strong>
-                          <button type="button" onClick={() => void handleTogglePitchActive(p)} style={{ padding: "0.3rem 0.65rem", cursor: "pointer" }}>
+                      <div key={p.id} className="admin-list-card">
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+                            <strong>{p.name}</strong>
+                            <Badge variant={p.isActive ? "emerald" : "danger"}>
+                              {p.isActive ? "Aktif" : "Pasif"}
+                            </Badge>
+                          </div>
+                          <Button size="sm" variant="secondary" onClick={() => void handleTogglePitchActive(p)}>
                             {p.isActive ? "Pasife Al" : "Aktifleştir"}
-                          </button>
+                          </Button>
                         </div>
-                        <div style={{ fontSize: "0.85rem", color: "#374151", marginTop: "0.25rem" }}>
+                        <div style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}>
                           Şube: {branchNameById.get(p.branchId) ?? p.branchId} • {PITCH_TYPE_LABELS[p.pitchType]} • {p.capacity} Kişi
                           {p.dimensions ? ` • ${p.dimensions}` : ""}
                           {p.hasLighting ? " • 💡 Aydınlatmalı" : ""}
                         </div>
-                        {p.description && <div style={{ fontSize: "0.82rem", color: "#4b5563", marginTop: "0.2rem" }}>{p.description}</div>}
+                        {p.description && (
+                          <div style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>{p.description}</div>
+                        )}
                         {p.features.length > 0 && (
-                          <div style={{ fontSize: "0.78rem", color: "#1e40af", marginTop: "0.25rem" }}>
-                            Özellikler: {p.features.join(", ")}
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                            {p.features.map((f) => (
+                              <Badge key={f} variant="sky">
+                                {f}
+                              </Badge>
+                            ))}
                           </div>
                         )}
                       </div>
                     ))}
                   </div>
                 )}
-              </section>
+              </Card>
 
-              <form onSubmit={handleAddPitch} style={{ border: "1px solid #e5e7eb", borderRadius: 8, padding: "1.1rem" }}>
-                <h3 style={{ marginTop: 0 }}>Yeni Saha Tanımla</h3>
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
-                  <label>
-                    Bağlı Şube:
+              <Card variant="bento">
+                <form onSubmit={handleAddPitch} style={{ display: "flex", flexDirection: "column", gap: "0.7rem" }}>
+                  <h3 style={{ margin: 0 }}>Yeni Saha Tanımla</h3>
+                  <label className="admin-form-field">
+                    <span>Bağlı Şube</span>
                     <select
                       value={newPitchBranchId}
                       onChange={(e) => setNewPitchBranchId(e.target.value)}
                       required
-                      style={{ width: "100%", padding: "0.45rem" }}
                     >
                       <option value="" disabled>
                         Şube seçiniz
@@ -1704,8 +1948,8 @@ export default function BusinessCalendarManagementPage() {
                     </select>
                   </label>
 
-                  <label>
-                    Saha Adı:
+                  <label className="admin-form-field">
+                    <span>Saha Adı</span>
                     <input
                       type="text"
                       required
@@ -1713,25 +1957,23 @@ export default function BusinessCalendarManagementPage() {
                       value={newPitchName}
                       onChange={(e) => setNewPitchName(e.target.value)}
                       placeholder="Örn: Saha 3 (Kapalı Suni Çim)"
-                      style={{ width: "100%", padding: "0.45rem" }}
                     />
                   </label>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}>
-                    <label>
-                      Saha Türü:
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
+                    <label className="admin-form-field">
+                      <span>Saha Türü</span>
                       <select
                         value={newPitchType}
                         onChange={(e) => setNewPitchType(e.target.value as PitchTypeOption)}
-                        style={{ width: "100%", padding: "0.45rem" }}
                       >
                         <option value="OUTDOOR_SYNTHETIC">Açık Suni Çim</option>
                         <option value="INDOOR_SYNTHETIC">Kapalı Suni Çim</option>
                         <option value="NATURAL_GRASS">Doğal Çim</option>
                       </select>
                     </label>
-                    <label>
-                      Kapasite (2–44 Oyuncu):
+                    <label className="admin-form-field">
+                      <span>Kapasite (2–44 Oyuncu)</span>
                       <input
                         type="number"
                         min={2}
@@ -1739,23 +1981,21 @@ export default function BusinessCalendarManagementPage() {
                         required
                         value={newPitchCapacity}
                         onChange={(e) => setNewPitchCapacity(Number(e.target.value))}
-                        style={{ width: "100%", padding: "0.45rem" }}
                       />
                     </label>
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem", alignItems: "end" }}>
-                    <label>
-                      Saha Ölçüsü:
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem", alignItems: "end" }}>
+                    <label className="admin-form-field">
+                      <span>Saha Ölçüsü</span>
                       <input
                         type="text"
                         placeholder="Örn: 30x50m"
                         value={newPitchDimensions}
                         onChange={(e) => setNewPitchDimensions(e.target.value)}
-                        style={{ width: "100%", padding: "0.45rem" }}
                       />
                     </label>
-                    <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", paddingBottom: "0.45rem" }}>
+                    <label style={{ display: "flex", alignItems: "center", gap: "0.45rem", paddingBottom: "0.55rem", fontSize: "0.86rem" }}>
                       <input
                         type="checkbox"
                         checked={newPitchHasLighting}
@@ -1765,396 +2005,403 @@ export default function BusinessCalendarManagementPage() {
                     </label>
                   </div>
 
-                  <label>
-                    Saha Açıklaması:
+                  <label className="admin-form-field">
+                    <span>Saha Açıklaması</span>
                     <textarea
                       rows={2}
                       value={newPitchDescription}
                       onChange={(e) => setNewPitchDescription(e.target.value)}
                       placeholder="Zemin kalitesi, çatı durumu vb. açıklamalar"
-                      style={{ width: "100%", padding: "0.45rem" }}
                     />
                   </label>
 
-                  <label>
-                    Özellikler (Virgülle ayırın):
+                  <label className="admin-form-field">
+                    <span>Özellikler (Virgülle ayırın)</span>
                     <input
                       type="text"
                       value={newPitchFeatures}
                       onChange={(e) => setNewPitchFeatures(e.target.value)}
-                      style={{ width: "100%", padding: "0.45rem" }}
                     />
                   </label>
 
-                  <label>
-                    Fotoğraf URL&apos;leri (Her satıra bir güvenli HTTPS URL):
+                  <label className="admin-form-field">
+                    <span>Fotoğraf URL&apos;leri (Her satıra bir güvenli HTTPS URL)</span>
                     <textarea
                       rows={2}
                       placeholder="https://images.unsplash.com/..."
                       value={newPitchPhotoUrls}
                       onChange={(e) => setNewPitchPhotoUrls(e.target.value)}
-                      style={{ width: "100%", padding: "0.45rem" }}
                     />
                   </label>
 
-                  <button type="submit" disabled={branches.length === 0} style={{ padding: "0.6rem", cursor: "pointer", fontWeight: 600 }}>
+                  <Button type="submit" variant="primary" fullWidth disabled={branches.length === 0}>
                     Saha Ekle
-                  </button>
-                </div>
-              </form>
+                  </Button>
+                </form>
+              </Card>
             </div>
           )}
 
           {/* SEKME 4: HAFTALIK ÇALIŞMA SAATLERİ & FİYATLANDIRMA */}
           {activeTab === "schedule" && role === "OWNER" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: "1.75rem" }}>
-              <form onSubmit={handleSaveOpeningHours} style={{ border: "1px solid #e5e7eb", borderRadius: 8, padding: "1.1rem" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem", marginBottom: "0.85rem" }}>
-                  <div>
-                    <h3 style={{ margin: 0 }}>Haftalık Çalışma Saatleri & Seans Yapısı (12:00 – Ertesi Gün 05:00)</h3>
-                    <p style={{ margin: "0.25rem 0 0", fontSize: "0.85rem", color: "#4b5563" }}>
-                      05:00–12:00 arası platform kuralı gereği kapalıdır ve sunucu tarafında doğrulanır.
-                    </p>
-                  </div>
-                  <label>
-                    Kapsam:{" "}
-                    <select value={hoursScopePitchId} onChange={(e) => setHoursScopePitchId(e.target.value)} style={{ padding: "0.4rem" }}>
-                      <option value="">Tüm İşletme Varsayılanı</option>
-                      {allPitches.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} (Saha Özel)
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-
-                <div style={{ overflowX: "auto" }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.9rem" }}>
-                    <thead>
-                      <tr style={{ textAlign: "left", borderBottom: "1px solid #d1d5db" }}>
-                        <th style={{ padding: "0.45rem" }}>Gün</th>
-                        <th style={{ padding: "0.45rem" }}>Kapalı</th>
-                        <th style={{ padding: "0.45rem" }}>Açılış</th>
-                        <th style={{ padding: "0.45rem" }}>Kapanış</th>
-                        <th style={{ padding: "0.45rem" }}>Maç (dk)</th>
-                        <th style={{ padding: "0.45rem" }}>Adım (dk)</th>
-                        <th style={{ padding: "0.45rem" }}>Tampon (dk)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {weekRules.map((rule, idx) => {
-                        const dayLabel = DAY_LABELS.find((d) => d.day === rule.dayOfWeek)?.label ?? String(rule.dayOfWeek);
-                        return (
-                          <tr key={rule.dayOfWeek} style={{ borderBottom: "1px solid #f3f4f6" }}>
-                            <td style={{ padding: "0.45rem", fontWeight: 600 }}>{dayLabel}</td>
-                            <td style={{ padding: "0.45rem" }}>
-                              <input
-                                type="checkbox"
-                                checked={rule.isClosed}
-                                onChange={(e) => {
-                                  const next = [...weekRules];
-                                  next[idx] = { ...rule, isClosed: e.target.checked };
-                                  setWeekRules(next);
-                                }}
-                              />
-                            </td>
-                            <td style={{ padding: "0.45rem" }}>
-                              <input
-                                type="time"
-                                disabled={rule.isClosed}
-                                value={rule.openTime}
-                                onChange={(e) => {
-                                  const next = [...weekRules];
-                                  next[idx] = { ...rule, openTime: e.target.value };
-                                  setWeekRules(next);
-                                }}
-                              />
-                            </td>
-                            <td style={{ padding: "0.45rem" }}>
-                              <input
-                                type="time"
-                                disabled={rule.isClosed}
-                                value={rule.closeTime}
-                                onChange={(e) => {
-                                  const next = [...weekRules];
-                                  next[idx] = { ...rule, closeTime: e.target.value };
-                                  setWeekRules(next);
-                                }}
-                              />
-                            </td>
-                            <td style={{ padding: "0.45rem" }}>
-                              <input
-                                type="number"
-                                min={30}
-                                max={240}
-                                value={rule.slotDurationMinutes}
-                                onChange={(e) => {
-                                  const next = [...weekRules];
-                                  next[idx] = { ...rule, slotDurationMinutes: Number(e.target.value) };
-                                  setWeekRules(next);
-                                }}
-                                style={{ width: 70 }}
-                              />
-                            </td>
-                            <td style={{ padding: "0.45rem" }}>
-                              <input
-                                type="number"
-                                min={15}
-                                max={240}
-                                value={rule.startIntervalMinutes}
-                                onChange={(e) => {
-                                  const next = [...weekRules];
-                                  next[idx] = { ...rule, startIntervalMinutes: Number(e.target.value) };
-                                  setWeekRules(next);
-                                }}
-                                style={{ width: 70 }}
-                              />
-                            </td>
-                            <td style={{ padding: "0.45rem" }}>
-                              <input
-                                type="number"
-                                min={0}
-                                max={60}
-                                value={rule.bufferDurationMinutes}
-                                onChange={(e) => {
-                                  const next = [...weekRules];
-                                  next[idx] = { ...rule, bufferDurationMinutes: Number(e.target.value) };
-                                  setWeekRules(next);
-                                }}
-                                style={{ width: 70 }}
-                              />
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                <button type="submit" style={{ marginTop: "0.85rem", padding: "0.55rem 1.1rem", cursor: "pointer", fontWeight: 600 }}>
-                  Haftalık Çalışma Saatlerini Kaydet
-                </button>
-              </form>
-
-              <form onSubmit={handleSavePriceRules} style={{ border: "1px solid #e5e7eb", borderRadius: 8, padding: "1.1rem" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem", marginBottom: "0.85rem" }}>
-                  <div>
-                    <h3 style={{ margin: 0 }}>Gün / Saat / Saha Bazlı Fiyatlandırma</h3>
-                    <p style={{ margin: "0.25rem 0 0", fontSize: "0.85rem", color: "#4b5563" }}>
-                      Saha + gün özel kurallar genel kurallara göre önceliklidir. Rezervasyon anında fiyat sunucuda kuruş olarak yeniden hesaplanır.
-                    </p>
-                  </div>
-                  <label>
-                    Fiyat Kapsamı:{" "}
-                    <select value={priceScopePitchId} onChange={(e) => setPriceScopePitchId(e.target.value)} style={{ padding: "0.4rem" }}>
-                      <option value="">Tüm Sahalar (Genel Tarife)</option>
-                      {allPitches.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} (Saha Özel Tarife)
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-                  {priceRows.map((row, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "repeat(auto-fit, minmax(135px, 1fr))",
-                        gap: "0.6rem",
-                        alignItems: "end",
-                        padding: "0.6rem",
-                        background: "#f9fafb",
-                        borderRadius: 6,
-                      }}
-                    >
-                      <label style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                        <span>Gün</span>
-                        <select
-                          value={row.dayOfWeek}
-                          onChange={(e) => {
-                            const next = [...priceRows];
-                            next[idx] = { ...row, dayOfWeek: e.target.value };
-                            setPriceRows(next);
-                          }}
-                          style={{ padding: "0.4rem" }}
-                        >
-                          <option value="">Tüm Günler</option>
-                          {DAY_LABELS.map((d) => (
-                            <option key={d.day} value={String(d.day)}>
-                              {d.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-
-                      <label style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                        <span>Başlangıç Saati</span>
-                        <select
-                          value={row.startHour}
-                          onChange={(e) => {
-                            const next = [...priceRows];
-                            next[idx] = { ...row, startHour: Number(e.target.value) };
-                            setPriceRows(next);
-                          }}
-                          style={{ padding: "0.4rem" }}
-                        >
-                          {START_HOURS.map((h) => (
-                            <option key={h} value={h}>
-                              {String(h).padStart(2, "0")}:00
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-
-                      <label style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                        <span>Bitiş Saati</span>
-                        <select
-                          value={row.endHour}
-                          onChange={(e) => {
-                            const next = [...priceRows];
-                            next[idx] = { ...row, endHour: Number(e.target.value) };
-                            setPriceRows(next);
-                          }}
-                          style={{ padding: "0.4rem" }}
-                        >
-                          {END_HOURS.map((h) => (
-                            <option key={h} value={h}>
-                              {String(h).padStart(2, "0")}:00
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-
-                      <label style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                        <span>Saatlik Ücret (TL)</span>
-                        <input
-                          type="number"
-                          min={1}
-                          step="0.01"
-                          required
-                          value={row.priceTl}
-                          onChange={(e) => {
-                            const next = [...priceRows];
-                            next[idx] = { ...row, priceTl: e.target.value };
-                            setPriceRows(next);
-                          }}
-                          style={{ padding: "0.4rem" }}
-                        />
-                      </label>
-
-                      <label style={{ display: "flex", alignItems: "center", gap: "0.35rem", paddingBottom: "0.4rem" }}>
-                        <input
-                          type="checkbox"
-                          checked={row.isNightTariff}
-                          onChange={(e) => {
-                            const next = [...priceRows];
-                            next[idx] = { ...row, isNightTariff: e.target.checked };
-                            setPriceRows(next);
-                          }}
-                        />
-                        Gece Tarifesi
-                      </label>
-
-                      {priceRows.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => setPriceRows(priceRows.filter((_, i) => i !== idx))}
-                          style={{ padding: "0.4rem", cursor: "pointer" }}
-                        >
-                          Satırı Sil
-                        </button>
-                      )}
+            <div style={{ display: "flex", flexDirection: "column", gap: "1.35rem" }}>
+              <Card variant="bento">
+                <form onSubmit={handleSaveOpeningHours}>
+                  <div className="admin-section-header">
+                    <div>
+                      <h2 className="admin-section-title">
+                        Haftalık Çalışma Saatleri &amp; Seans Yapısı (12:00 – Ertesi Gün 05:00)
+                      </h2>
+                      <p className="admin-section-desc">
+                        05:00–12:00 arası platform kuralı gereği kapalıdır ve sunucu tarafında doğrulanır.
+                      </p>
                     </div>
-                  ))}
-                </div>
+                    <label className="admin-tenant-select">
+                      <span>Kapsam:</span>
+                      <select
+                        value={hoursScopePitchId}
+                        onChange={(e) => setHoursScopePitchId(e.target.value)}
+                      >
+                        <option value="">Tüm İşletme Varsayılanı</option>
+                        {allPitches.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} (Saha Özel)
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
 
-                <div style={{ display: "flex", gap: "0.75rem", marginTop: "0.85rem" }}>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPriceRows([
-                        ...priceRows,
-                        { dayOfWeek: "6", startHour: 18, endHour: 5, priceTl: "2300", isNightTariff: true },
-                      ])
-                    }
-                    style={{ padding: "0.55rem 0.95rem", cursor: "pointer" }}
-                  >
-                    + Yeni Fiyat Kuralı Ekle
-                  </button>
-                  <button type="submit" style={{ padding: "0.55rem 1.1rem", cursor: "pointer", fontWeight: 600 }}>
-                    Fiyat Kurallarını Kaydet
-                  </button>
-                </div>
-              </form>
+                  <div style={{ overflowX: "auto" }}>
+                    <table className="admin-table">
+                      <thead>
+                        <tr>
+                          <th>Gün</th>
+                          <th>Kapalı</th>
+                          <th>Açılış</th>
+                          <th>Kapanış</th>
+                          <th>Maç (dk)</th>
+                          <th>Adım (dk)</th>
+                          <th>Tampon (dk)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {weekRules.map((rule, idx) => {
+                          const dayLabel =
+                            DAY_LABELS.find((d) => d.day === rule.dayOfWeek)?.label ??
+                            String(rule.dayOfWeek);
+                          return (
+                            <tr key={rule.dayOfWeek}>
+                              <td style={{ fontWeight: 700 }}>{dayLabel}</td>
+                              <td>
+                                <input
+                                  type="checkbox"
+                                  checked={rule.isClosed}
+                                  onChange={(e) => {
+                                    const next = [...weekRules];
+                                    next[idx] = { ...rule, isClosed: e.target.checked };
+                                    setWeekRules(next);
+                                  }}
+                                />
+                              </td>
+                              <td>
+                                <input
+                                  type="time"
+                                  disabled={rule.isClosed}
+                                  value={rule.openTime}
+                                  onChange={(e) => {
+                                    const next = [...weekRules];
+                                    next[idx] = { ...rule, openTime: e.target.value };
+                                    setWeekRules(next);
+                                  }}
+                                />
+                              </td>
+                              <td>
+                                <input
+                                  type="time"
+                                  disabled={rule.isClosed}
+                                  value={rule.closeTime}
+                                  onChange={(e) => {
+                                    const next = [...weekRules];
+                                    next[idx] = { ...rule, closeTime: e.target.value };
+                                    setWeekRules(next);
+                                  }}
+                                />
+                              </td>
+                              <td>
+                                <input
+                                  type="number"
+                                  min={30}
+                                  max={240}
+                                  value={rule.slotDurationMinutes}
+                                  onChange={(e) => {
+                                    const next = [...weekRules];
+                                    next[idx] = { ...rule, slotDurationMinutes: Number(e.target.value) };
+                                    setWeekRules(next);
+                                  }}
+                                  style={{ width: 82 }}
+                                />
+                              </td>
+                              <td>
+                                <input
+                                  type="number"
+                                  min={15}
+                                  max={240}
+                                  value={rule.startIntervalMinutes}
+                                  onChange={(e) => {
+                                    const next = [...weekRules];
+                                    next[idx] = { ...rule, startIntervalMinutes: Number(e.target.value) };
+                                    setWeekRules(next);
+                                  }}
+                                  style={{ width: 82 }}
+                                />
+                              </td>
+                              <td>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={60}
+                                  value={rule.bufferDurationMinutes}
+                                  onChange={(e) => {
+                                    const next = [...weekRules];
+                                    next[idx] = { ...rule, bufferDurationMinutes: Number(e.target.value) };
+                                    setWeekRules(next);
+                                  }}
+                                  style={{ width: 82 }}
+                                />
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div style={{ marginTop: "1rem" }}>
+                    <Button type="submit" variant="primary">
+                      Haftalık Çalışma Saatlerini Kaydet
+                    </Button>
+                  </div>
+                </form>
+              </Card>
+
+              <Card variant="bento">
+                <form onSubmit={handleSavePriceRules}>
+                  <div className="admin-section-header">
+                    <div>
+                      <h2 className="admin-section-title">Gün / Saat / Saha Bazlı Fiyatlandırma</h2>
+                      <p className="admin-section-desc">
+                        Saha + gün özel kurallar genel kurallara göre önceliklidir. Rezervasyon anında fiyat sunucuda kuruş olarak yeniden hesaplanır.
+                      </p>
+                    </div>
+                    <label className="admin-tenant-select">
+                      <span>Fiyat Kapsamı:</span>
+                      <select
+                        value={priceScopePitchId}
+                        onChange={(e) => setPriceScopePitchId(e.target.value)}
+                      >
+                        <option value="">Tüm Sahalar (Genel Tarife)</option>
+                        {allPitches.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} (Saha Özel Tarife)
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
+                    {priceRows.map((row, idx) => (
+                      <div key={idx} className="admin-list-card">
+                        <div className="admin-form-grid">
+                          <label className="admin-form-field">
+                            <span>Gün</span>
+                            <select
+                              value={row.dayOfWeek}
+                              onChange={(e) => {
+                                const next = [...priceRows];
+                                next[idx] = { ...row, dayOfWeek: e.target.value };
+                                setPriceRows(next);
+                              }}
+                            >
+                              <option value="">Tüm Günler</option>
+                              {DAY_LABELS.map((d) => (
+                                <option key={d.day} value={String(d.day)}>
+                                  {d.label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          <label className="admin-form-field">
+                            <span>Başlangıç Saati</span>
+                            <select
+                              value={row.startHour}
+                              onChange={(e) => {
+                                const next = [...priceRows];
+                                next[idx] = { ...row, startHour: Number(e.target.value) };
+                                setPriceRows(next);
+                              }}
+                            >
+                              {START_HOURS.map((h) => (
+                                <option key={h} value={h}>
+                                  {String(h).padStart(2, "0")}:00
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          <label className="admin-form-field">
+                            <span>Bitiş Saati</span>
+                            <select
+                              value={row.endHour}
+                              onChange={(e) => {
+                                const next = [...priceRows];
+                                next[idx] = { ...row, endHour: Number(e.target.value) };
+                                setPriceRows(next);
+                              }}
+                            >
+                              {END_HOURS.map((h) => (
+                                <option key={h} value={h}>
+                                  {String(h).padStart(2, "0")}:00
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          <label className="admin-form-field">
+                            <span>Saatlik Ücret (TL)</span>
+                            <input
+                              type="number"
+                              min={1}
+                              step="0.01"
+                              required
+                              value={row.priceTl}
+                              onChange={(e) => {
+                                const next = [...priceRows];
+                                next[idx] = { ...row, priceTl: e.target.value };
+                                setPriceRows(next);
+                              }}
+                            />
+                          </label>
+
+                          <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", paddingBottom: "0.55rem", fontSize: "0.85rem" }}>
+                            <input
+                              type="checkbox"
+                              checked={row.isNightTariff}
+                              onChange={(e) => {
+                                const next = [...priceRows];
+                                next[idx] = { ...row, isNightTariff: e.target.checked };
+                                setPriceRows(next);
+                              }}
+                            />
+                            Gece Tarifesi
+                          </label>
+
+                          {priceRows.length > 1 && (
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() => setPriceRows(priceRows.filter((_, i) => i !== idx))}
+                            >
+                              Satırı Sil
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", marginTop: "1rem" }}>
+                    <Button
+                      variant="secondary"
+                      onClick={() =>
+                        setPriceRows([
+                          ...priceRows,
+                          { dayOfWeek: "6", startHour: 18, endHour: 5, priceTl: "2300", isNightTariff: true },
+                        ])
+                      }
+                    >
+                      + Yeni Fiyat Kuralı Ekle
+                    </Button>
+                    <Button type="submit" variant="primary">
+                      Fiyat Kurallarını Kaydet
+                    </Button>
+                  </div>
+                </form>
+              </Card>
             </div>
           )}
 
           {/* SEKME 5: KAPORA, MAKBUZ, İADE VE UZLAŞTIRMA */}
           {activeTab === "payments" && (
-            <section style={{ border: "1px solid #d1d5db", borderRadius: 8, padding: "1.1rem" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem", marginBottom: "1rem" }}>
-                <h3 style={{ margin: 0 }}>İşletme Kapora ve Ödeme Kayıtları</h3>
+            <Card variant="bento">
+              <div className="admin-section-header">
+                <div>
+                  <h2 className="admin-section-title">İşletme Kapora ve Ödeme Kayıtları</h2>
+                  <p className="admin-section-desc">
+                    Kuruş hassasiyetinde tahsilat, makbuz numaraları, kapora iadeleri ve sağlayıcı uzlaştırması.
+                  </p>
+                </div>
                 {role === "OWNER" && (
-                  <button
-                    type="button"
-                    onClick={() => void handleRunTenantReconcile()}
-                    style={{ padding: "0.45rem 0.9rem", cursor: "pointer", fontWeight: 600 }}
-                  >
+                  <Button variant="secondary" onClick={() => void handleRunTenantReconcile()}>
                     🔄 Ödeme Uzlaştırması Çalıştır
-                  </button>
+                  </Button>
                 )}
               </div>
 
               {tenantPayments.length === 0 ? (
-                <p style={{ color: "#6b7280", margin: 0 }}>Henüz kapora veya ödeme kaydı bulunmuyor.</p>
+                <EmptyState
+                  icon={<WalletIcon size={26} />}
+                  title="Henüz ödeme kaydı yok"
+                  description="Müşteriler kapora ödedikçe makbuz ve iade kayıtları burada listelenecektir."
+                />
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
                   {tenantPayments.map((item) => (
-                    <div
-                      key={item.bookingId}
-                      style={{ border: "1px solid #e5e7eb", borderRadius: 8, padding: "0.85rem", background: "#f9fafb" }}
-                    >
-                      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
+                    <div key={item.bookingId} className="admin-list-card">
+                      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.65rem" }}>
                         <div>
-                          <strong>
-                            {item.pitchName} ({item.branchName}) • {item.businessDate} {item.localStartTime}–{item.localEndTime}
+                          <strong className="tabular-nums">
+                            {item.pitchName} ({item.branchName}) • {item.businessDate}{" "}
+                            {item.localStartTime}–{item.localEndTime}
                           </strong>
                           {item.customerFullName && (
-                            <span style={{ color: "#4b5563", marginLeft: "0.4rem" }}>
+                            <span style={{ color: "var(--text-muted)", marginLeft: "0.45rem" }}>
                               ({item.customerFullName})
                             </span>
                           )}
-                          <div style={{ fontSize: "0.86rem", color: "#374151", marginTop: "0.2rem" }}>
+                          <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginTop: "0.25rem" }} className="tabular-nums">
                             Toplam: {kurusToTlString(item.totalPriceInCents)} • Kapora:{" "}
-                            <strong>{kurusToTlString(item.depositPriceInCents)}</strong> • Kalan:{" "}
-                            {kurusToTlString(item.remainingBalanceInCents)}
+                            <strong style={{ color: "var(--primary-bright)" }}>
+                              {kurusToTlString(item.depositPriceInCents)}
+                            </strong>{" "}
+                            • Kalan: {kurusToTlString(item.remainingBalanceInCents)}
                           </div>
                           {item.deposit?.receiptNumber && (
-                            <div style={{ fontSize: "0.82rem", color: "#166534", marginTop: "0.15rem" }}>
-                              🧾 Makbuz: <code>{item.deposit.receiptNumber}</code>
+                            <div style={{ fontSize: "0.8rem", color: "var(--primary-bright)", marginTop: "0.2rem" }}>
+                              🧾 Makbuz: <code className="font-mono">{item.deposit.receiptNumber}</code>
                             </div>
                           )}
                           {item.deposit?.refundedAt && (
-                            <div style={{ fontSize: "0.82rem", color: "#92400e", marginTop: "0.15rem" }}>
+                            <div style={{ fontSize: "0.8rem", color: "var(--accent-amber-text)", marginTop: "0.2rem" }}>
                               ↩ İade Edildi: {kurusToTlString(item.deposit.refundAmountInCents)} ({item.deposit.refundReason})
                             </div>
                           )}
                         </div>
-                        <div style={{ textAlign: "right", fontSize: "0.85rem" }}>
-                          <div>
-                            <strong>{item.deposit?.statusLabel ?? "-"}</strong>
-                          </div>
-                          <div style={{ color: "#6b7280" }}>{item.bookingStatusLabel}</div>
+
+                        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "0.3rem" }}>
+                          <Badge variant={item.deposit?.refundedAt ? "amber" : "emerald"}>
+                            {item.deposit?.statusLabel ?? "-"}
+                          </Badge>
+                          <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                            {item.bookingStatusLabel}
+                          </span>
                         </div>
                       </div>
 
                       {item.canRefund && (
-                        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.65rem" }}>
+                        <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap", marginTop: "0.35rem" }}>
                           <input
                             type="text"
                             placeholder="İade gerekçesi (en az 5 karakter, zorunlu)"
@@ -2165,97 +2412,68 @@ export default function BusinessCalendarManagementPage() {
                                 [item.bookingId]: e.target.value,
                               }))
                             }
-                            style={{ flex: "1 1 240px", padding: "0.4rem" }}
+                            style={{ flex: "1 1 240px" }}
                           />
-                          <button
-                            type="button"
+                          <Button
+                            size="sm"
+                            variant="amber"
                             onClick={() => void handleAdminRefund(item.bookingId)}
-                            style={{ padding: "0.4rem 0.85rem", color: "#92400e", cursor: "pointer" }}
                           >
                             Kapora İade Et
-                          </button>
+                          </Button>
                         </div>
                       )}
                     </div>
                   ))}
                 </div>
               )}
-            </section>
+            </Card>
           )}
 
+          {/* SEKME 6: BEKLEME LİSTESİ & YEDEK TEKLİFLER */}
           {activeTab === "waitlist" && (
-            <section
-              style={{
-                border: "1px solid #d1d5db",
-                borderRadius: 10,
-                padding: "1.25rem",
-                background: "#ffffff",
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: "0.75rem",
-                  marginBottom: "1rem",
-                }}
-              >
+            <Card variant="bento">
+              <div className="admin-section-header">
                 <div>
-                  <h2 style={{ margin: 0 }}>Bekleme Listesi &amp; Yedek Teklifler ({selectedDate})</h2>
-                  <p style={{ margin: "0.25rem 0 0", color: "#4b5563", fontSize: "0.9rem" }}>
+                  <h2 className="admin-section-title">
+                    Bekleme Listesi &amp; Yedek Teklifler ({selectedDate})
+                  </h2>
+                  <p className="admin-section-desc">
                     Revize (kapora bekleyen) slotlara gelen yedek takım talepleri, sıra numaraları ve süreli teklif durumları.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void handleProcessWaitlist()}
-                  style={{
-                    padding: "0.5rem 0.95rem",
-                    background: "#111827",
-                    color: "#ffffff",
-                    border: "none",
-                    borderRadius: 6,
-                    fontWeight: 600,
-                    cursor: "pointer",
-                  }}
-                >
+                <Button variant="primary" onClick={() => void handleProcessWaitlist()}>
                   Süresi Dolanları &amp; Kuyruğu İşle
-                </button>
+                </Button>
               </div>
 
               {tenantWaitlist.length === 0 ? (
-                <p style={{ color: "#6b7280" }}>
-                  Seçili tarih ({selectedDate}) ve saha filtresi için bekleme listesi kaydı bulunmuyor.
-                </p>
+                <EmptyState
+                  icon={<ClockIcon size={26} />}
+                  title="Bekleme listesi boş"
+                  description={`Seçili tarih (${selectedDate}) ve saha filtresi için bekleme listesi kaydı bulunmuyor.`}
+                />
               ) : (
                 <div style={{ display: "grid", gap: "0.75rem" }}>
                   {tenantWaitlist.map((entry) => (
-                    <div
-                      key={entry.id}
-                      style={{
-                        border: "1px solid #e5e7eb",
-                        borderRadius: 8,
-                        padding: "0.9rem",
-                        background: entry.status === "OFFERED" ? "#fffbeb" : "#f9fafb",
-                      }}
-                    >
-                      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
+                    <div key={entry.id} className="admin-list-card">
+                      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.55rem" }}>
                         <div>
-                          <strong>
+                          <strong className="tabular-nums">
                             #{entry.queuePosition} {entry.userFullName ?? "Müşteri"}
                           </strong>{" "}
                           • {entry.pitchName} ({entry.branchName}) • {entry.businessDate}{" "}
-                          {entry.localStartTime}–{entry.localEndTime}
-                          <div style={{ fontSize: "0.84rem", color: "#4b5563", marginTop: "0.2rem" }}>
+                          <span className="tabular-nums">
+                            {entry.localStartTime}–{entry.localEndTime}
+                          </span>
+                          <div style={{ fontSize: "0.84rem", color: "var(--text-muted)", marginTop: "0.2rem" }}>
                             {entry.activePosition !== null
                               ? `Aktif Sıra: #${entry.activePosition}`
                               : "Kuyrukta aktif değil"}
                             {entry.statusReason ? ` • ${entry.statusReason}` : ""}
                           </div>
                           {entry.latestOffer && (
-                            <div style={{ fontSize: "0.83rem", color: "#92400e", marginTop: "0.25rem" }}>
+                            <div style={{ fontSize: "0.82rem", color: "var(--accent-amber-text)", marginTop: "0.25rem" }}>
                               Teklif: <strong>{entry.latestOffer.statusLabel}</strong> • Son Tarih:{" "}
                               {new Date(entry.latestOffer.expiresAt).toLocaleString("tr-TR", {
                                 timeZone: "Europe/Istanbul",
@@ -2263,25 +2481,15 @@ export default function BusinessCalendarManagementPage() {
                             </div>
                           )}
                         </div>
-                        <span
-                          style={{
-                            alignSelf: "flex-start",
-                            padding: "0.2rem 0.55rem",
-                            borderRadius: 6,
-                            fontSize: "0.8rem",
-                            fontWeight: 700,
-                            background: "#e5e7eb",
-                            color: "#111827",
-                          }}
-                        >
+                        <Badge variant={entry.status === "OFFERED" ? "amber" : "neutral"}>
                           {entry.statusLabel}
-                        </span>
+                        </Badge>
                       </div>
                     </div>
                   ))}
                 </div>
               )}
-            </section>
+            </Card>
           )}
         </>
       )}

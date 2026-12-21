@@ -223,6 +223,171 @@ export class AuthService {
   }
 
   /**
+   * 1b. İşletme / Halı Saha Sahibi (OWNER) kendi tesisini oluşturarak kayıt olur.
+   */
+  async registerOwner(
+    input: {
+      email: string;
+      phone: string;
+      fullName: string;
+      password: string;
+      kvkkConsent: true;
+      verificationChannel: "EMAIL" | "PHONE";
+      businessName: string;
+      businessSlug?: string | undefined;
+      companyType: "INDIVIDUAL" | "CORPORATE" | "CLUB";
+      taxNumber: string;
+      taxOffice: string;
+      iban: string;
+      city: string;
+      district: string;
+      address: string;
+      contactPhone?: string | undefined;
+      contactEmail?: string | undefined;
+      description?: string | undefined;
+    },
+    meta: RequestContextMeta
+  ): Promise<{
+    userId: string;
+    tenantId: string;
+    tenantSlug: string;
+    verificationChannel: "EMAIL" | "PHONE";
+    expiresAt: Date;
+  }> {
+    const now = meta.now ?? new Date();
+    this.rateLimiter.assertAllowed(
+      `register:ip:${meta.ipAddress}`,
+      AUTH_RATE_LIMITS.registerByIp,
+      now.getTime()
+    );
+
+    const existingEmail = await this.repo.findUserByEmail(input.email);
+    if (existingEmail) {
+      throw new AuthError("CONFLICT", "Bu e-posta adresi ile kayıtlı bir hesap zaten mevcut.", 409);
+    }
+
+    const existingPhone = await this.repo.findUserByPhone(input.phone);
+    if (existingPhone) {
+      throw new AuthError("CONFLICT", "Bu telefon numarası ile kayıtlı bir hesap zaten mevcut.", 409);
+    }
+
+    const baseSlug = (input.businessSlug ?? input.businessName)
+      .toLowerCase()
+      .replace(/ğ/g, "g")
+      .replace(/ü/g, "u")
+      .replace(/ş/g, "s")
+      .replace(/ı/g, "i")
+      .replace(/ö/g, "o")
+      .replace(/ç/g, "c")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 70);
+
+    if (baseSlug.length < 2) {
+      throw new AuthError("VALIDATION_ERROR", "Geçerli bir tesis URL kısa adı oluşturulamadı.", 400);
+    }
+
+    let finalSlug = baseSlug;
+    const slugTaken = await this.repo.findTenantBySlug(finalSlug);
+    if (slugTaken) {
+      if (input.businessSlug) {
+        throw new AuthError(
+          "CONFLICT",
+          "Bu işletme URL kısa adı zaten kullanılıyor. Lütfen farklı bir kısa ad seçin.",
+          409
+        );
+      }
+      finalSlug = `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`;
+    }
+
+    const passwordHash = await hashPassword(input.password);
+    const user = await this.repo.createUser({
+      email: input.email,
+      phone: input.phone,
+      fullName: input.fullName,
+      passwordHash,
+      systemRole: UserSystemRole.USER,
+      kvkkAcceptedAt: input.kvkkConsent ? now : null,
+    });
+
+    const companyLabel =
+      input.companyType === "CORPORATE"
+        ? "Şirket (Ltd/A.Ş.)"
+        : input.companyType === "CLUB"
+          ? "Spor Kulübü / Belediye"
+          : "Şahıs İşletmesi";
+    const verificationSummary = `[Onay Bilgisi] Tür: ${companyLabel} | VKN/TCKN: ${input.taxNumber} | Vergi Dairesi: ${input.taxOffice} | IBAN: ${input.iban}`;
+    const combinedDescription = input.description
+      ? `${input.description}\n${verificationSummary}`
+      : verificationSummary;
+
+    const tenant = await this.repo.createTenant({
+      name: input.businessName,
+      slug: finalSlug,
+      isActive: false,
+      city: input.city,
+      district: input.district,
+      address: input.address,
+      contactPhone: input.contactPhone ?? input.phone,
+      contactEmail: input.contactEmail ?? input.email,
+      description: combinedDescription,
+    });
+
+    await this.repo.upsertMembership({
+      tenantId: tenant.id,
+      userId: user.id,
+      role: TenantRole.OWNER,
+      isActive: true,
+    });
+
+    const tokenType =
+      input.verificationChannel === "PHONE"
+        ? TokenType.PHONE_VERIFICATION
+        : TokenType.EMAIL_VERIFICATION;
+    const target = input.verificationChannel === "PHONE" ? user.phone : user.email;
+    const otpCode = generateOtpCode();
+    const expiresAt = new Date(now.getTime() + VERIFICATION_CODE_TTL_MS);
+
+    await this.repo.createVerificationToken({
+      userId: user.id,
+      type: tokenType,
+      tokenHash: hashScopedOtp(user.id, tokenType, otpCode),
+      target,
+      expiresAt,
+    });
+
+    await this.notifier.dispatch({
+      to: target,
+      channel: input.verificationChannel,
+      kind: "VERIFICATION",
+      secretPayload: otpCode,
+      expiresAt,
+      userId: user.id,
+      tenantId: tenant.id,
+      tenantName: tenant.name,
+      role: TenantRole.OWNER,
+    });
+
+    await this.repo.createAuditLog({
+      tenantId: tenant.id,
+      actorId: user.id,
+      action: AuditAction.AUTH_REGISTER,
+      entityType: "Tenant",
+      entityId: tenant.id,
+      reason: `İşletme hesabı ve OWNER üyeliği oluşturuldu (${tenant.slug})`,
+      ipAddress: meta.ipAddress,
+    });
+
+    return {
+      userId: user.id,
+      tenantId: tenant.id,
+      tenantSlug: tenant.slug,
+      verificationChannel: input.verificationChannel,
+      expiresAt,
+    };
+  }
+
+  /**
    * E-posta veya telefon doğrulama kodunu tek kullanımlık olarak onaylar.
    */
   async verifyContact(

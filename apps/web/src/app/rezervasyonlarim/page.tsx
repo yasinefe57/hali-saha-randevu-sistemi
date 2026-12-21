@@ -4,6 +4,22 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { kurusToTlString } from "@halisaha/shared";
+import {
+  Badge,
+  Button,
+  CalendarIcon,
+  Card,
+  CardSkeleton,
+  ClockIcon,
+  EmptyState,
+  PitchIcon,
+  TicketIcon,
+  UsersIcon,
+  WalletIcon,
+} from "@/components/ui";
+import { useToast } from "@/components/providers";
+import { MatchTicketModal } from "@/components/match/MatchTicketModal";
+import type { MatchTicketData } from "@/components/match/MatchTicketModal";
 
 interface CustomerBookingItem {
   id: string;
@@ -85,8 +101,17 @@ interface CustomerNotificationItem {
   createdAt: string;
 }
 
+function bookingBadgeVariant(status: CustomerBookingItem["status"]) {
+  if (status === "CONFIRMED" || status === "COMPLETED") return "emerald" as const;
+  if (status === "DEPOSIT_PENDING" || status === "HOLD") return "amber" as const;
+  if (status === "CANCELLED" || status === "NO_SHOW") return "danger" as const;
+  return "neutral" as const;
+}
+
 export default function CustomerBookingsPage() {
   const router = useRouter();
+  const toast = useToast();
+
   const [scope, setScope] = useState<"active" | "history" | "all">("active");
   const [bookings, setBookings] = useState<CustomerBookingItem[]>([]);
   const [waitlistEntries, setWaitlistEntries] = useState<CustomerWaitlistItem[]>([]);
@@ -99,6 +124,9 @@ export default function CustomerBookingsPage() {
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Digital QR Ticket Modal state
+  const [ticketBooking, setTicketBooking] = useState<MatchTicketData | null>(null);
 
   const loadBookings = useCallback(async () => {
     setLoading(true);
@@ -155,9 +183,12 @@ export default function CustomerBookingsPage() {
       });
       const json = (await res.json()) as { error?: { message?: string } };
       if (!res.ok) {
-        setErrorMessage(json.error?.message ?? "Rezervasyon onaylanamadı.");
+        const msg = json.error?.message ?? "Rezervasyon onaylanamadı.";
+        setErrorMessage(msg);
+        toast.error("İşlem başarısız", msg);
       } else {
         setFeedback("Rezervasyonunuz kapora bekleyen (Revize) durumuna geçirildi.");
+        toast.success("Revize durumuna geçildi", "Şimdi kapora ödemesini tamamlayabilirsiniz.");
       }
       await loadBookings();
     } catch {
@@ -177,9 +208,12 @@ export default function CustomerBookingsPage() {
       });
       const json = (await res.json()) as { error?: { message?: string } };
       if (!res.ok) {
-        setErrorMessage(json.error?.message ?? "Kilit serbest bırakılamadı.");
+        const msg = json.error?.message ?? "Kilit serbest bırakılamadı.";
+        setErrorMessage(msg);
+        toast.error("İşlem başarısız", msg);
       } else {
         setFeedback("Geçici slot kilidi serbest bırakıldı.");
+        toast.info("Slot kilidi bırakıldı");
       }
       await loadBookings();
     } catch {
@@ -202,7 +236,9 @@ export default function CustomerBookingsPage() {
         error?: { message?: string };
       };
       if (!acceptRes.ok || !acceptJson.data?.bookingId) {
-        setErrorMessage(acceptJson.error?.message ?? "Teklif kabul edilemedi.");
+        const msg = acceptJson.error?.message ?? "Teklif kabul edilemedi.";
+        setErrorMessage(msg);
+        toast.error("Teklif kabul edilemedi", msg);
         await loadBookings();
         return;
       }
@@ -223,6 +259,7 @@ export default function CustomerBookingsPage() {
       }
 
       setFeedback("Teklif kabul edildi! Rezervasyonunuz kapora ödeme aşamasına geçirildi.");
+      toast.success("Teklif kabul edildi", "Kapora ödeme aşamasına geçildi.");
       await loadBookings();
     } catch {
       setErrorMessage("Teklif kabul edilirken bağlantı hatası oluştu.");
@@ -246,6 +283,7 @@ export default function CustomerBookingsPage() {
         setErrorMessage(json.error?.message ?? "Teklif reddedilemedi.");
       } else {
         setFeedback("Teklif reddedildi ve slot sıradaki takıma devredildi.");
+        toast.info("Teklif reddedildi", "Slot sıradaki takıma devredildi.");
       }
       await loadBookings();
     } catch {
@@ -270,6 +308,7 @@ export default function CustomerBookingsPage() {
         setErrorMessage(json.error?.message ?? "Bekleme talebi iptal edilemedi.");
       } else {
         setFeedback("Bekleme listesinden ayrıldınız.");
+        toast.info("Bekleme listesinden ayrıldınız");
       }
       await loadBookings();
     } catch {
@@ -304,9 +343,12 @@ export default function CustomerBookingsPage() {
       });
       const json = (await res.json()) as { error?: { message?: string } };
       if (!res.ok) {
-        setErrorMessage(json.error?.message ?? "Rezervasyon iptal edilemedi.");
+        const msg = json.error?.message ?? "Rezervasyon iptal edilemedi.";
+        setErrorMessage(msg);
+        toast.error("İptal edilemedi", msg);
       } else {
         setFeedback("Rezervasyonunuz başarıyla iptal edildi ve slot serbest bırakıldı.");
+        toast.success("Rezervasyon iptal edildi", "Slot serbest bırakıldı.");
       }
       await loadBookings();
     } catch {
@@ -331,7 +373,9 @@ export default function CustomerBookingsPage() {
         error?: { message?: string };
       };
       if (!res.ok || !json.data?.checkoutUrl) {
-        setErrorMessage(json.error?.message ?? "Kapora ödeme oturumu başlatılamadı.");
+        const msg = json.error?.message ?? "Kapora ödeme oturumu başlatılamadı.";
+        setErrorMessage(msg);
+        toast.error("Ödeme başlatılamadı", msg);
         await loadBookings();
         return;
       }
@@ -372,75 +416,72 @@ export default function CustomerBookingsPage() {
     }
   }
 
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+
   return (
-    <main style={{ maxWidth: 960, margin: "2rem auto", padding: "0 1.25rem", fontFamily: "sans-serif" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem" }}>
+    <main className="page-shell">
+      {/* Page Header */}
+      <div className="section-header" style={{ marginBottom: "1.25rem" }}>
         <div>
-          <h1 style={{ margin: 0 }}>Rezervasyonlarım ve Geçmişim</h1>
-          <p style={{ color: "#4b5563", margin: "0.35rem 0 0" }}>
-            Aktif randevularınızı, kapora durumunu, iptal koşullarını ve değiştirilemez durum geçmişini inceleyin.
+          <div className="section-eyebrow">Maçlarım &amp; Dijital Giriş</div>
+          <h1 className="section-title" style={{ fontSize: "clamp(1.7rem, 3vw, 2.3rem)" }}>
+            Rezervasyonlarım &amp; QR Biletler
+          </h1>
+          <p className="section-desc">
+            Onaylı maçlarınızın QR check-in biletlerini açın, kapora ödemelerini tamamlayın,
+            kadro ve Alman usulü kısayollarına ulaşın.
           </p>
         </div>
-        <div style={{ display: "flex", gap: "1rem" }}>
-          <Link href="/odemelerim">💳 Ödemelerim & Makbuzlar</Link>
-          <Link href="/sahalar">+ Yeni Rezervasyon</Link>
-          <Link href="/">← Ana Sayfa</Link>
+        <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+          <Link href="/odemelerim" className="btn btn-secondary btn-sm">
+            <WalletIcon size={15} />
+            Ödemelerim
+          </Link>
+          <Link href="/sahalar" className="btn btn-primary btn-sm">
+            + Yeni Rezervasyon
+          </Link>
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: "0.6rem", margin: "1.25rem 0", flexWrap: "wrap" }}>
-        <button
-          type="button"
-          onClick={() => setScope("active")}
-          style={{
-            padding: "0.5rem 1rem",
-            fontWeight: scope === "active" ? 700 : 400,
-            background: scope === "active" ? "#111827" : "#ffffff",
-            color: scope === "active" ? "#ffffff" : "#111827",
-            border: "1px solid #111827",
-            borderRadius: 6,
-            cursor: "pointer",
-          }}
-        >
-          Aktif & Yaklaşanlar
-        </button>
-        <button
-          type="button"
-          onClick={() => setScope("history")}
-          style={{
-            padding: "0.5rem 1rem",
-            fontWeight: scope === "history" ? 700 : 400,
-            background: scope === "history" ? "#111827" : "#ffffff",
-            color: scope === "history" ? "#ffffff" : "#111827",
-            border: "1px solid #111827",
-            borderRadius: 6,
-            cursor: "pointer",
-          }}
-        >
-          Geçmiş / İptal / Süresi Dolanlar
-        </button>
-        <button
-          type="button"
-          onClick={() => setScope("all")}
-          style={{
-            padding: "0.5rem 1rem",
-            fontWeight: scope === "all" ? 700 : 400,
-            background: scope === "all" ? "#111827" : "#ffffff",
-            color: scope === "all" ? "#ffffff" : "#111827",
-            border: "1px solid #111827",
-            borderRadius: 6,
-            cursor: "pointer",
-          }}
-        >
-          Tümü
-        </button>
+      {/* Scope Tabs */}
+      <div style={{ marginBottom: "1.35rem" }}>
+        <div className="segmented-tabs" role="tablist" aria-label="Rezervasyon filtresi">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scope === "active"}
+            className={`segmented-tab ${scope === "active" ? "segmented-tab-active" : ""}`}
+            onClick={() => setScope("active")}
+          >
+            Aktif &amp; Yaklaşanlar
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scope === "history"}
+            className={`segmented-tab ${scope === "history" ? "segmented-tab-active" : ""}`}
+            onClick={() => setScope("history")}
+          >
+            Geçmiş / İptal / Süresi Dolanlar
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scope === "all"}
+            className={`segmented-tab ${scope === "all" ? "segmented-tab-active" : ""}`}
+            onClick={() => setScope("all")}
+          >
+            Tümü
+          </button>
+        </div>
       </div>
 
+      {/* Feedback Alerts */}
       {errorMessage && (
-        <div role="alert" style={{ padding: "0.8rem 1rem", background: "#fee2e2", color: "#991b1b", borderRadius: 8, marginBottom: "1rem" }}>
+        <div role="alert" className="alert-error">
           {errorMessage}{" "}
           {errorMessage.includes("giriş yapınız") && (
-            <Link href="/giris" style={{ fontWeight: 700, color: "#7f1d1d", marginLeft: "0.5rem" }}>
+            <Link href="/giris" style={{ fontWeight: 700, textDecoration: "underline", marginLeft: "0.4rem" }}>
               Giriş Yap →
             </Link>
           )}
@@ -448,174 +489,205 @@ export default function CustomerBookingsPage() {
       )}
 
       {feedback && (
-        <div role="status" style={{ padding: "0.8rem 1rem", background: "#dcfce7", color: "#166534", borderRadius: 8, marginBottom: "1rem" }}>
+        <div role="status" className="alert-success">
           {feedback}
         </div>
       )}
 
+      {/* Bookings List */}
       {loading ? (
-        <p>Rezervasyonlar yükleniyor...</p>
-      ) : bookings.length === 0 ? (
-        <div style={{ padding: "1.5rem", border: "1px solid #e5e7eb", borderRadius: 8, background: "#f9fafb" }}>
-          <p style={{ margin: 0 }}>Bu görünümde kayıtlı rezervasyonunuz bulunmuyor.</p>
+        <div style={{ display: "grid", gap: "1rem" }}>
+          <CardSkeleton lines={3} />
+          <CardSkeleton lines={3} />
         </div>
+      ) : bookings.length === 0 ? (
+        <EmptyState
+          icon={<TicketIcon size={26} />}
+          title="Bu görünümde kayıtlı rezervasyonunuz bulunmuyor"
+          description="Canlı ısı haritasından uygun bir saha ve saat seçerek saniyeler içinde maçınızı kilitleyebilirsiniz."
+          action={
+            <Link href="/sahalar" className="btn btn-primary btn-sm">
+              Sahaları Keşfet
+            </Link>
+          }
+        />
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+        <div style={{ display: "grid", gap: "1.1rem" }}>
           {bookings.map((b) => {
             const events = selectedEventsByBooking[b.id];
             const isActiveState =
               b.status === "HOLD" || b.status === "DEPOSIT_PENDING" || b.status === "CONFIRMED";
 
             return (
-              <article
+              <Card
                 key={b.id}
-                style={{
-                  border: "1px solid #d1d5db",
-                  borderRadius: 10,
-                  padding: "1.15rem",
-                  background: "#ffffff",
-                }}
+                variant={b.status === "CONFIRMED" ? "highlight" : "bento"}
+                padding="lg"
               >
-                <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem" }}>
-                  <div>
-                    <h2 style={{ margin: 0, fontSize: "1.1rem" }}>
-                      {b.pitchName} <span style={{ fontWeight: 400, color: "#6b7280" }}>— {b.tenantName} ({b.branchName})</span>
-                    </h2>
-                    <div style={{ marginTop: "0.35rem", color: "#1f2937", fontSize: "0.95rem" }}>
-                      📅 Futbol Günü: <strong>{b.businessDate}</strong> • ⏰ Saat:{" "}
-                      <strong>
-                        {b.localStartTime} – {b.localEndTime}
-                      </strong>
+                <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "1rem" }}>
+                  <div style={{ flex: "1 1 320px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
+                      <h2 style={{ margin: 0, fontSize: "1.18rem" }}>{b.pitchName}</h2>
+                      <Badge variant={bookingBadgeVariant(b.status)} dot={b.status === "CONFIRMED"}>
+                        {b.statusLabel}
+                      </Badge>
                     </div>
-                    <div style={{ marginTop: "0.25rem", fontSize: "0.9rem", color: "#374151" }}>
-                      Toplam Ücret: <strong>{kurusToTlString(b.totalPriceInCents)}</strong> • Kapora:{" "}
-                      <strong>{kurusToTlString(b.depositPriceInCents)}</strong>
+                    <div style={{ fontSize: "0.88rem", color: "var(--text-muted)", marginTop: "0.25rem" }}>
+                      {b.tenantName} · {b.branchName}
                     </div>
+
+                    <div
+                      className="tabular-nums"
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "0.85rem",
+                        marginTop: "0.75rem",
+                        fontSize: "0.92rem",
+                        color: "var(--text)",
+                      }}
+                    >
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+                        <CalendarIcon size={15} style={{ color: "var(--primary-bright)" }} />
+                        <strong>{b.businessDate}</strong>
+                      </span>
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+                        <ClockIcon size={15} style={{ color: "var(--primary-bright)" }} />
+                        <strong>
+                          {b.localStartTime} – {b.localEndTime}
+                        </strong>
+                      </span>
+                    </div>
+
+                    <div className="tabular-nums" style={{ marginTop: "0.45rem", fontSize: "0.88rem", color: "var(--text-secondary)" }}>
+                      Toplam Ücret: <strong style={{ color: "var(--text-strong)" }}>{kurusToTlString(b.totalPriceInCents)}</strong> · Kapora:{" "}
+                      <strong style={{ color: "var(--primary-bright)" }}>{kurusToTlString(b.depositPriceInCents)}</strong>
+                    </div>
+
                     {b.notes && (
-                      <div style={{ marginTop: "0.25rem", fontSize: "0.85rem", color: "#4b5563" }}>
+                      <div style={{ marginTop: "0.4rem", fontSize: "0.84rem", color: "var(--text-muted)" }}>
                         📝 Not: {b.notes}
                       </div>
                     )}
                     {b.cancellationReason && (
-                      <div style={{ marginTop: "0.25rem", fontSize: "0.85rem", color: "#991b1b" }}>
+                      <div style={{ marginTop: "0.4rem", fontSize: "0.84rem", color: "var(--danger-bright)" }}>
                         İptal Nedeni: {b.cancellationReason}
                       </div>
                     )}
                   </div>
 
-                  <div style={{ textAlign: "right" }}>
-                    <span
-                      style={{
-                        display: "inline-block",
-                        padding: "0.25rem 0.65rem",
-                        borderRadius: 999,
-                        fontSize: "0.82rem",
-                        fontWeight: 700,
-                        background:
-                          b.status === "CONFIRMED"
-                            ? "#dcfce7"
-                            : b.status === "DEPOSIT_PENDING" || b.status === "HOLD"
-                              ? "#fef9c3"
-                              : "#f3f4f6",
-                        color:
-                          b.status === "CONFIRMED"
-                            ? "#166534"
-                            : b.status === "DEPOSIT_PENDING" || b.status === "HOLD"
-                              ? "#854d0e"
-                              : "#374151",
-                      }}
-                    >
-                      {b.statusLabel}
+                  <div style={{ textAlign: "right", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "0.5rem" }}>
+                    <span className="tabular-nums" style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                      Son İptal: {b.cancellationDeadlineYmd} 23:59
                     </span>
-                    <div style={{ marginTop: "0.4rem", fontSize: "0.78rem", color: "#6b7280" }}>
-                      Son İptal Tarihi: {b.cancellationDeadlineYmd} 23:59
-                    </div>
+
+                    {/* QR Ticket Primary Action for Confirmed Bookings */}
+                    {b.status === "CONFIRMED" && (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        leftIcon={<TicketIcon size={15} />}
+                        onClick={() =>
+                          setTicketBooking({
+                            id: b.id,
+                            tenantName: b.tenantName,
+                            branchName: b.branchName,
+                            pitchName: b.pitchName,
+                            businessDate: b.businessDate,
+                            localStartTime: b.localStartTime,
+                            localEndTime: b.localEndTime,
+                            statusLabel: b.statusLabel,
+                            totalPriceInCents: b.totalPriceInCents,
+                            depositPriceInCents: b.depositPriceInCents,
+                            notes: b.notes,
+                          })
+                        }
+                      >
+                        QR Maç Bileti
+                      </Button>
+                    )}
                   </div>
                 </div>
 
+                {/* Confirmed Match Quick Shortcuts: Lineup, Split Pay & Receipt */}
+                {b.status === "CONFIRMED" && (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: "0.6rem",
+                      marginTop: "1rem",
+                      paddingTop: "0.9rem",
+                      borderTop: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    <Link href="/kadro" className="btn btn-secondary btn-sm">
+                      <PitchIcon size={14} />
+                      Kadro Kur
+                    </Link>
+                    <Link href="/kadro?tab=split" className="btn btn-secondary btn-sm">
+                      <UsersIcon size={14} />
+                      Alman Usulü Bölüş
+                    </Link>
+                    <Link
+                      href={`/odeme/sonuc?bookingId=${encodeURIComponent(b.id)}`}
+                      className="btn btn-ghost btn-sm"
+                    >
+                      🧾 Ödeme Makbuzu →
+                    </Link>
+                  </div>
+                )}
+
                 {/* HOLD Adımı Aksiyonları */}
                 {b.status === "HOLD" && (
-                  <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", marginTop: "0.9rem" }}>
-                    <button
-                      type="button"
-                      disabled={submittingId === b.id}
+                  <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", marginTop: "1rem" }}>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      loading={submittingId === b.id}
                       onClick={() => void handleConfirmHold(b.id)}
-                      style={{
-                        padding: "0.45rem 0.9rem",
-                        background: "#166534",
-                        color: "#ffffff",
-                        border: "none",
-                        borderRadius: 6,
-                        fontWeight: 600,
-                        cursor: "pointer",
-                      }}
                     >
                       Rezervasyonu Tamamla (Revizeye Geç)
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       disabled={submittingId === b.id}
                       onClick={() => void handleReleaseHold(b.id)}
-                      style={{
-                        padding: "0.45rem 0.85rem",
-                        background: "#ffffff",
-                        color: "#4b5563",
-                        border: "1px solid #d1d5db",
-                        borderRadius: 6,
-                        cursor: "pointer",
-                      }}
                     >
                       Kilidi Serbest Bırak
-                    </button>
+                    </Button>
                   </div>
                 )}
 
                 {/* DEPOSIT_PENDING (Revize) Kapora Ödeme Adımı */}
                 {b.status === "DEPOSIT_PENDING" && (
-                  <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "center", marginTop: "0.9rem" }}>
-                    <button
-                      type="button"
-                      disabled={submittingId === b.id}
+                  <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "center", marginTop: "1rem" }}>
+                    <Button
+                      variant="amber"
+                      size="sm"
+                      loading={submittingId === b.id}
                       onClick={() => void handleStartDepositPayment(b.id)}
-                      style={{
-                        padding: "0.5rem 1rem",
-                        background: "#1d4ed8",
-                        color: "#ffffff",
-                        border: "none",
-                        borderRadius: 6,
-                        fontWeight: 700,
-                        cursor: "pointer",
-                      }}
+                      leftIcon={<WalletIcon size={15} />}
                     >
-                      💳 Kaporayı Öde ({kurusToTlString(b.depositPriceInCents)})
-                    </button>
+                      Kaporayı Öde ({kurusToTlString(b.depositPriceInCents)})
+                    </Button>
                     {b.depositExpiresAt && (
-                      <span style={{ fontSize: "0.82rem", color: "#92400e" }}>
+                      <Badge variant="amber" className="tabular-nums">
                         Son Ödeme:{" "}
                         {new Date(b.depositExpiresAt).toLocaleTimeString("tr-TR", {
                           timeZone: "Europe/Istanbul",
                           hour: "2-digit",
                           minute: "2-digit",
                         })}
-                      </span>
+                      </Badge>
                     )}
-                  </div>
-                )}
-
-                {b.status === "CONFIRMED" && (
-                  <div style={{ marginTop: "0.75rem" }}>
-                    <Link
-                      href={`/odeme/sonuc?bookingId=${encodeURIComponent(b.id)}`}
-                      style={{ fontSize: "0.86rem", fontWeight: 600, color: "#166534" }}
-                    >
-                      🧾 Ödeme Makbuzunu Görüntüle →
-                    </Link>
                   </div>
                 )}
 
                 {/* İptal Kuralı ve Butonu */}
                 {isActiveState && (
-                  <div style={{ marginTop: "0.9rem", paddingTop: "0.75rem", borderTop: "1px solid #f3f4f6" }}>
+                  <div style={{ marginTop: "1rem", paddingTop: "0.9rem", borderTop: "1px solid var(--border-subtle)" }}>
                     {b.canCancel ? (
                       <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>
                         <input
@@ -629,27 +701,28 @@ export default function CustomerBookingsPage() {
                               [b.id]: e.target.value,
                             }))
                           }
-                          style={{ flex: "1 1 240px", padding: "0.45rem", borderRadius: 6, border: "1px solid #d1d5db" }}
+                          style={{ flex: "1 1 240px", padding: "0.48rem 0.75rem", fontSize: "0.86rem" }}
                         />
-                        <button
-                          type="button"
-                          disabled={submittingId === b.id}
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          loading={submittingId === b.id}
                           onClick={() => void handleCancelBooking(b.id)}
-                          style={{
-                            padding: "0.45rem 0.95rem",
-                            background: "#991b1b",
-                            color: "#ffffff",
-                            border: "none",
-                            borderRadius: 6,
-                            fontWeight: 600,
-                            cursor: "pointer",
-                          }}
                         >
                           Rezervasyonu İptal Et
-                        </button>
+                        </Button>
                       </div>
                     ) : (
-                      <div style={{ fontSize: "0.85rem", color: "#991b1b", background: "#fef2f2", padding: "0.5rem 0.75rem", borderRadius: 6 }}>
+                      <div
+                        style={{
+                          fontSize: "0.84rem",
+                          color: "var(--danger-text)",
+                          background: "var(--danger-bg)",
+                          border: "1px solid rgba(239, 68, 68, 0.3)",
+                          padding: "0.55rem 0.85rem",
+                          borderRadius: "var(--radius-sm)",
+                        }}
+                      >
                         🚫 {b.cancellationBlockedReason ?? "Maç gününde iptal işlemi kapalıdır."}
                       </div>
                     )}
@@ -657,7 +730,7 @@ export default function CustomerBookingsPage() {
                 )}
 
                 {/* Denetim Geçmişi (BookingEvent) Görünümü */}
-                <div style={{ marginTop: "0.75rem" }}>
+                <div style={{ marginTop: "0.85rem" }}>
                   <button
                     type="button"
                     onClick={() => void handleToggleDetail(b.id)}
@@ -665,10 +738,9 @@ export default function CustomerBookingsPage() {
                       background: "none",
                       border: "none",
                       padding: 0,
-                      color: "#2563eb",
-                      fontSize: "0.85rem",
+                      color: "var(--accent-sky-text)",
+                      fontSize: "0.84rem",
                       fontWeight: 600,
-                      cursor: "pointer",
                     }}
                   >
                     {events ? "▲ Durum Geçmişini Gizle" : "▼ Durum Geçmişini Göster (Denetim Kaydı)"}
@@ -677,15 +749,18 @@ export default function CustomerBookingsPage() {
                   {events && (
                     <ul
                       style={{
-                        marginTop: "0.5rem",
+                        marginTop: "0.55rem",
                         paddingLeft: "1.1rem",
                         fontSize: "0.84rem",
-                        color: "#374151",
+                        color: "var(--text-secondary)",
                       }}
                     >
                       {events.map((ev) => (
                         <li key={ev.id} style={{ marginBottom: "0.3rem" }}>
-                          <strong>{new Date(ev.createdAt).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul" })}</strong>:{" "}
+                          <strong className="tabular-nums" style={{ color: "var(--text-strong)" }}>
+                            {new Date(ev.createdAt).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul" })}
+                          </strong>
+                          :{" "}
                           {ev.fromStatus === ev.toStatus
                             ? `${ev.toStatusLabel} oluşturuldu`
                             : `${ev.fromStatusLabel} → ${ev.toStatusLabel}`}{" "}
@@ -695,217 +770,202 @@ export default function CustomerBookingsPage() {
                     </ul>
                   )}
                 </div>
-              </article>
+              </Card>
             );
           })}
         </div>
       )}
 
       {/* Bekleme Listesi Taleplerim & Aktif Teklifler */}
-      <section style={{ marginTop: "2.25rem", borderTop: "1px solid #e5e7eb", paddingTop: "1.5rem" }}>
-        <h2 style={{ margin: "0 0 0.75rem" }}>
-          Bekleme Listesi &amp; Yedek Tekliflerim ({waitlistEntries.length})
-        </h2>
+      <section className="section-block" aria-labelledby="waitlist-heading">
+        <div className="section-header" style={{ marginBottom: "1rem" }}>
+          <div>
+            <div className="section-eyebrow">Akıllı Yedek Sırası</div>
+            <h2 id="waitlist-heading" className="section-title" style={{ fontSize: "1.4rem" }}>
+              Bekleme Listesi &amp; Yedek Tekliflerim ({waitlistEntries.length})
+            </h2>
+          </div>
+        </div>
+
         {waitlistEntries.length === 0 ? (
-          <p style={{ color: "#6b7280", fontSize: "0.92rem" }}>
-            Aktif veya geçmiş bekleme listesi talebiniz bulunmamaktadır. Kapora bekleyen (Revize) bir
-            slot için <Link href="/sahalar">Sahalar</Link> sayfasından yedek sıraya girebilirsiniz.
-          </p>
+          <Card>
+            <p style={{ margin: 0, fontSize: "0.9rem", color: "var(--text-muted)" }}>
+              Aktif veya geçmiş bekleme listesi talebiniz bulunmamaktadır. Kapora bekleyen (Revize) bir
+              slot için <Link href="/sahalar">Sahalar</Link> sayfasından yedek sıraya girebilirsiniz.
+            </p>
+          </Card>
         ) : (
-          <div style={{ display: "grid", gap: "0.85rem" }}>
-            {waitlistEntries.map((entry) => (
-              <article
-                key={entry.id}
-                style={{
-                  border:
-                    entry.latestOffer?.canRespond ? "2px solid #d97706" : "1px solid #d1d5db",
-                  background: entry.latestOffer?.canRespond ? "#fffbeb" : "#ffffff",
-                  borderRadius: 10,
-                  padding: "1rem",
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
-                  <div>
-                    <strong>
-                      {entry.tenantName} — {entry.pitchName} ({entry.branchName})
-                    </strong>
-                    <div style={{ fontSize: "0.9rem", color: "#374151", marginTop: "0.2rem" }}>
-                      📅 {entry.businessDate} • ⏰ {entry.localStartTime} – {entry.localEndTime}
-                    </div>
-                    <div style={{ fontSize: "0.85rem", color: "#4b5563", marginTop: "0.2rem" }}>
-                      Kayıt Sırası: #{entry.queuePosition}
-                      {entry.activePosition !== null
-                        ? ` • Güncel Aktif Sıranız: #${entry.activePosition} / ${entry.totalActiveInQueue}`
-                        : ""}
-                    </div>
-                    {entry.statusReason && (
-                      <div style={{ fontSize: "0.82rem", color: "#6b7280", marginTop: "0.2rem" }}>
-                        {entry.statusReason}
-                      </div>
-                    )}
-                  </div>
-                  <span
-                    style={{
-                      alignSelf: "flex-start",
-                      padding: "0.2rem 0.6rem",
-                      borderRadius: 6,
-                      fontSize: "0.8rem",
-                      fontWeight: 700,
-                      background:
-                        entry.status === "OFFERED"
-                          ? "#fef3c7"
-                          : entry.status === "ACCEPTED"
-                            ? "#dcfce7"
-                            : "#f3f4f6",
-                      color:
-                        entry.status === "OFFERED"
-                          ? "#92400e"
-                          : entry.status === "ACCEPTED"
-                            ? "#166534"
-                            : "#374151",
-                    }}
-                  >
-                    {entry.statusLabel}
-                  </span>
-                </div>
-
-                {entry.latestOffer && (
-                  <div
-                    style={{
-                      marginTop: "0.7rem",
-                      padding: "0.65rem 0.85rem",
-                      background: "#ffffff",
-                      border: "1px solid #fcd34d",
-                      borderRadius: 8,
-                      fontSize: "0.88rem",
-                    }}
-                  >
+          <div style={{ display: "grid", gap: "0.95rem" }}>
+            {waitlistEntries.map((entry) => {
+              const canRespond = Boolean(entry.latestOffer?.canRespond);
+              return (
+                <Card
+                  key={entry.id}
+                  variant={canRespond ? "highlight" : "glass"}
+                  style={
+                    canRespond
+                      ? { borderColor: "rgba(245, 158, 11, 0.55)" }
+                      : undefined
+                  }
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem" }}>
                     <div>
-                      <strong>Teklif Durumu:</strong> {entry.latestOffer.statusLabel} •{" "}
-                      <strong>Son Yanıt/Ödeme Tarihi:</strong>{" "}
-                      {new Date(entry.latestOffer.expiresAt).toLocaleString("tr-TR", {
-                        timeZone: "Europe/Istanbul",
-                      })}
-                    </div>
-                    {entry.latestOffer.canRespond && (
-                      <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", marginTop: "0.6rem" }}>
-                        <button
-                          type="button"
-                          disabled={submittingId === entry.latestOffer.id}
-                          onClick={() => void handleAcceptOffer(entry.latestOffer!.id)}
-                          style={{
-                            padding: "0.45rem 0.9rem",
-                            background: "#166534",
-                            color: "#ffffff",
-                            border: "none",
-                            borderRadius: 6,
-                            fontWeight: 700,
-                            cursor: "pointer",
-                          }}
-                        >
-                          Teklifi Kabul Et &amp; Kapora Öde
-                        </button>
-                        <button
-                          type="button"
-                          disabled={submittingId === entry.latestOffer.id}
-                          onClick={() => void handleRejectOffer(entry.latestOffer!.id)}
-                          style={{
-                            padding: "0.45rem 0.9rem",
-                            background: "#ffffff",
-                            color: "#991b1b",
-                            border: "1px solid #fca5a5",
-                            borderRadius: 6,
-                            fontWeight: 600,
-                            cursor: "pointer",
-                          }}
-                        >
-                          Teklifi Reddet
-                        </button>
+                      <strong style={{ color: "var(--text-strong)", fontSize: "1rem" }}>
+                        {entry.tenantName} — {entry.pitchName} ({entry.branchName})
+                      </strong>
+                      <div className="tabular-nums" style={{ fontSize: "0.88rem", color: "var(--text-secondary)", marginTop: "0.25rem" }}>
+                        📅 {entry.businessDate} · ⏰ {entry.localStartTime} – {entry.localEndTime}
                       </div>
-                    )}
+                      <div className="tabular-nums" style={{ fontSize: "0.84rem", color: "var(--text-muted)", marginTop: "0.2rem" }}>
+                        Kayıt Sırası: #{entry.queuePosition}
+                        {entry.activePosition !== null
+                          ? ` · Güncel Aktif Sıranız: #${entry.activePosition} / ${entry.totalActiveInQueue}`
+                          : ""}
+                      </div>
+                      {entry.statusReason && (
+                        <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginTop: "0.2rem" }}>
+                          {entry.statusReason}
+                        </div>
+                      )}
+                    </div>
+                    <Badge
+                      variant={
+                        entry.status === "OFFERED"
+                          ? "amber"
+                          : entry.status === "ACCEPTED"
+                            ? "emerald"
+                            : "neutral"
+                      }
+                      dot={entry.status === "OFFERED"}
+                    >
+                      {entry.statusLabel}
+                    </Badge>
                   </div>
-                )}
 
-                {entry.canCancel && (
-                  <div style={{ marginTop: "0.65rem" }}>
-                    <button
-                      type="button"
-                      disabled={submittingId === entry.id}
-                      onClick={() => void handleCancelWaitlist(entry.id)}
+                  {entry.latestOffer && (
+                    <div
                       style={{
-                        padding: "0.35rem 0.75rem",
-                        background: "#ffffff",
-                        color: "#374151",
-                        border: "1px solid #d1d5db",
-                        borderRadius: 6,
-                        fontSize: "0.84rem",
-                        cursor: "pointer",
+                        marginTop: "0.85rem",
+                        padding: "0.8rem 1rem",
+                        background: "var(--surface-solid)",
+                        border: "1px solid rgba(245, 158, 11, 0.4)",
+                        borderRadius: "var(--radius-sm)",
+                        fontSize: "0.88rem",
                       }}
                     >
-                      Sıradan Çık
-                    </button>
-                  </div>
-                )}
-              </article>
-            ))}
+                      <div className="tabular-nums">
+                        <strong>Teklif Durumu:</strong> {entry.latestOffer.statusLabel} ·{" "}
+                        <strong>Son Yanıt/Ödeme:</strong>{" "}
+                        {new Date(entry.latestOffer.expiresAt).toLocaleString("tr-TR", {
+                          timeZone: "Europe/Istanbul",
+                        })}
+                      </div>
+                      {entry.latestOffer.canRespond && (
+                        <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", marginTop: "0.7rem" }}>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            loading={submittingId === entry.latestOffer.id}
+                            onClick={() => void handleAcceptOffer(entry.latestOffer!.id)}
+                          >
+                            Teklifi Kabul Et &amp; Kapora Öde
+                          </Button>
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            disabled={submittingId === entry.latestOffer.id}
+                            onClick={() => void handleRejectOffer(entry.latestOffer!.id)}
+                          >
+                            Teklifi Reddet
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {entry.canCancel && (
+                    <div style={{ marginTop: "0.75rem" }}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={submittingId === entry.id}
+                        onClick={() => void handleCancelWaitlist(entry.id)}
+                      >
+                        Sıradan Çık
+                      </Button>
+                    </div>
+                  )}
+                </Card>
+              );
+            })}
           </div>
         )}
       </section>
 
       {/* Bildirimler */}
-      <section style={{ marginTop: "2rem", borderTop: "1px solid #e5e7eb", paddingTop: "1.5rem" }}>
-        <h2 style={{ margin: "0 0 0.75rem" }}>
-          Bildirimlerim ({notifications.filter((n) => !n.isRead).length} okunmamış)
-        </h2>
+      <section className="section-block" aria-labelledby="notifications-heading">
+        <div className="section-header" style={{ marginBottom: "1rem" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", flexWrap: "wrap" }}>
+            <h2 id="notifications-heading" className="section-title" style={{ fontSize: "1.4rem" }}>
+              Bildirimlerim
+            </h2>
+            <Badge variant={unreadCount > 0 ? "sky" : "neutral"} className="tabular-nums">
+              {unreadCount} okunmamış
+            </Badge>
+          </div>
+        </div>
+
         {notifications.length === 0 ? (
-          <p style={{ color: "#6b7280", fontSize: "0.9rem" }}>Henüz bildiriminiz bulunmuyor.</p>
+          <Card>
+            <p style={{ margin: 0, fontSize: "0.9rem", color: "var(--text-muted)" }}>
+              Henüz bildiriminiz bulunmuyor.
+            </p>
+          </Card>
         ) : (
-          <div style={{ display: "grid", gap: "0.6rem" }}>
+          <div style={{ display: "grid", gap: "0.65rem" }}>
             {notifications.map((n) => (
-              <div
+              <Card
                 key={n.id}
+                padding="sm"
                 style={{
-                  border: "1px solid #e5e7eb",
-                  background: n.isRead ? "#f9fafb" : "#eff6ff",
-                  borderRadius: 8,
-                  padding: "0.75rem 0.9rem",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "flex-start",
-                  gap: "0.75rem",
+                  borderColor: n.isRead ? "var(--border)" : "rgba(56, 189, 248, 0.45)",
+                  background: n.isRead ? "var(--surface)" : "var(--accent-sky-soft)",
                 }}
               >
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: "0.9rem" }}>{n.title}</div>
-                  <div style={{ fontSize: "0.86rem", color: "#374151", marginTop: "0.2rem" }}>
-                    {n.content}
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.75rem" }}>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: "0.92rem", color: "var(--text-strong)" }}>
+                      {n.title}
+                    </div>
+                    <div style={{ fontSize: "0.86rem", color: "var(--text-secondary)", marginTop: "0.2rem" }}>
+                      {n.content}
+                    </div>
+                    <div className="tabular-nums" style={{ fontSize: "0.76rem", color: "var(--text-muted)", marginTop: "0.25rem" }}>
+                      {new Date(n.createdAt).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul" })}
+                    </div>
                   </div>
-                  <div style={{ fontSize: "0.76rem", color: "#6b7280", marginTop: "0.25rem" }}>
-                    {new Date(n.createdAt).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul" })}
-                  </div>
+                  {!n.isRead && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void handleMarkNotificationRead(n.id)}
+                    >
+                      Okundu
+                    </Button>
+                  )}
                 </div>
-                {!n.isRead && (
-                  <button
-                    type="button"
-                    onClick={() => void handleMarkNotificationRead(n.id)}
-                    style={{
-                      padding: "0.3rem 0.6rem",
-                      fontSize: "0.78rem",
-                      background: "#ffffff",
-                      border: "1px solid #bfdbfe",
-                      borderRadius: 6,
-                      cursor: "pointer",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    Okundu
-                  </button>
-                )}
-              </div>
+              </Card>
             ))}
           </div>
         )}
       </section>
+
+      {/* Digital QR Match Ticket Modal */}
+      <MatchTicketModal
+        open={Boolean(ticketBooking)}
+        onClose={() => setTicketBooking(null)}
+        booking={ticketBooking}
+      />
     </main>
   );
 }

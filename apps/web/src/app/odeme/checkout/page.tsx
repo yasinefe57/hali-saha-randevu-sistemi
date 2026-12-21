@@ -100,87 +100,82 @@ function HostedCheckoutContent() {
   }
 
   return (
-    <main style={{ maxWidth: 680, margin: "2.5rem auto", padding: "0 1.25rem", fontFamily: "sans-serif" }}>
-      <h1 style={{ marginBottom: "0.35rem" }}>Güvenli Hosted Kapora Ödemesi (Sandbox)</h1>
-      <p style={{ color: "#4b5563", marginTop: 0 }}>
+    <main className="page-shell" style={{ maxWidth: 680 }}>
+      <div className="section-eyebrow">Güvenli Ödeme</div>
+      <h1 style={{ margin: "0 0 0.45rem", fontSize: "1.75rem" }}>
+        Güvenli Hosted Kapora Ödemesi (Sandbox)
+      </h1>
+      <p style={{ color: "var(--text-muted)", marginTop: 0, marginBottom: "1.5rem" }}>
         Bu ekran resmi ödeme sağlayıcısı hosted checkout / iFrame akışını simüle eder. Kart
         bilgileri uygulama sunucusunda veya veritabanında <strong>asla</strong> saklanmaz; kesinleşme
         yalnızca HMAC imzalı webhook doğrulaması ile yapılır.
       </p>
 
       {errorMessage && (
-        <div role="alert" style={{ padding: "0.85rem", background: "#fee2e2", color: "#991b1b", borderRadius: 8, marginBottom: "1rem" }}>
+        <div role="alert" className="alert-error">
           {errorMessage}
         </div>
       )}
 
       {loading ? (
-        <p>Ödeme oturumu hazırlanıyor...</p>
+        <div className="glass-card" style={{ padding: "1.5rem", color: "var(--text-muted)" }}>
+          Ödeme oturumu hazırlanıyor...
+        </div>
       ) : receipt ? (
-        <section style={{ border: "1px solid #d1d5db", borderRadius: 10, padding: "1.25rem", background: "#ffffff" }}>
-          <h2 style={{ marginTop: 0, fontSize: "1.1rem" }}>
+        <section className="glass-card" style={{ padding: "1.5rem" }}>
+          <h2 style={{ marginTop: 0, fontSize: "1.15rem", marginBottom: "0.75rem" }}>
             {receipt.pitchName} — {receipt.tenantName} ({receipt.branchName})
           </h2>
-          <div style={{ color: "#374151", fontSize: "0.95rem", lineHeight: 1.6 }}>
+          <div style={{ color: "var(--text-secondary)", fontSize: "0.95rem", lineHeight: 1.7 }}>
             <div>
-              📅 Futbol Günü: <strong>{receipt.businessDate}</strong> • ⏰{" "}
-              <strong>
+              📅 Futbol Günü: <strong className="tabular-nums">{receipt.businessDate}</strong> • ⏰{" "}
+              <strong className="tabular-nums">
                 {receipt.localStartTime} – {receipt.localEndTime}
               </strong>
             </div>
             <div>
-              Toplam Saha Ücreti: <strong>{kurusToTlString(receipt.totalPriceInCents)}</strong>
+              Toplam Saha Ücreti:{" "}
+              <strong className="tabular-nums" style={{ color: "var(--text-strong)" }}>
+                {kurusToTlString(receipt.totalPriceInCents)}
+              </strong>
             </div>
-            <div style={{ fontSize: "1.05rem", color: "#166534", marginTop: "0.25rem" }}>
-              Şimdi Ödenecek Kapora: <strong>{kurusToTlString(receipt.depositPriceInCents)}</strong>
+            <div style={{ fontSize: "1.08rem", color: "var(--primary-bright)", marginTop: "0.3rem" }}>
+              Şimdi Ödenecek Kapora:{" "}
+              <strong className="tabular-nums">{kurusToTlString(receipt.depositPriceInCents)}</strong>
             </div>
-            <div style={{ fontSize: "0.82rem", color: "#6b7280", marginTop: "0.35rem" }}>
-              İşlem Ref: <code>{providerTxId || attemptId}</code> • Mevcut Durum:{" "}
-              <strong>{receipt.bookingStatusLabel}</strong>
+            <div style={{ fontSize: "0.84rem", color: "var(--text-muted)", marginTop: "0.45rem" }}>
+              İşlem Ref: <code className="font-mono">{providerTxId || attemptId}</code> • Mevcut Durum:{" "}
+              <strong style={{ color: "var(--text)" }}>{receipt.bookingStatusLabel}</strong>
             </div>
           </div>
 
           <div
             style={{
-              marginTop: "1.25rem",
-              paddingTop: "1rem",
-              borderTop: "1px solid #e5e7eb",
+              marginTop: "1.35rem",
+              paddingTop: "1.1rem",
+              borderTop: "1px solid var(--border-subtle)",
               display: "flex",
               flexDirection: "column",
-              gap: "0.65rem",
+              gap: "0.75rem",
             }}
           >
             <button
               type="button"
               disabled={submitting}
               onClick={() => void triggerMockOutcome("SUCCESS")}
-              style={{
-                padding: "0.7rem 1rem",
-                background: "#166534",
-                color: "#ffffff",
-                border: "none",
-                borderRadius: 6,
-                fontWeight: 700,
-                cursor: submitting ? "not-allowed" : "pointer",
-              }}
+              className="btn btn-primary"
+              style={{ width: "100%" }}
             >
               ✅ Kapora Ödemesini Onayla (İmzalı Webhook Gönder)
             </button>
 
-            <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+            <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap" }}>
               <button
                 type="button"
                 disabled={submitting}
                 onClick={() => void triggerMockOutcome("FAILED")}
-                style={{
-                  flex: 1,
-                  padding: "0.55rem 0.9rem",
-                  background: "#fef2f2",
-                  color: "#991b1b",
-                  border: "1px solid #fca5a5",
-                  borderRadius: 6,
-                  cursor: submitting ? "not-allowed" : "pointer",
-                }}
+                className="btn btn-danger"
+                style={{ flex: "1 1 200px" }}
               >
                 ❌ Başarısız Ödeme Simüle Et
               </button>
@@ -188,15 +183,8 @@ function HostedCheckoutContent() {
                 type="button"
                 disabled={submitting}
                 onClick={() => void triggerMockOutcome("CANCELLED")}
-                style={{
-                  flex: 1,
-                  padding: "0.55rem 0.9rem",
-                  background: "#f3f4f6",
-                  color: "#374151",
-                  border: "1px solid #d1d5db",
-                  borderRadius: 6,
-                  cursor: submitting ? "not-allowed" : "pointer",
-                }}
+                className="btn btn-secondary"
+                style={{ flex: "1 1 180px" }}
               >
                 ↩ Ödemeden Vazgeç
               </button>
@@ -206,7 +194,9 @@ function HostedCheckoutContent() {
       ) : null}
 
       <div style={{ marginTop: "1.25rem" }}>
-        <Link href="/rezervasyonlarim">← Rezervasyonlarıma Dön</Link>
+        <Link href="/rezervasyonlarim" className="btn btn-ghost">
+          ← Rezervasyonlarıma Dön
+        </Link>
       </div>
     </main>
   );
@@ -214,7 +204,7 @@ function HostedCheckoutContent() {
 
 export default function HostedCheckoutPage() {
   return (
-    <Suspense fallback={<main style={{ padding: "2rem" }}>Ödeme sayfası yükleniyor...</main>}>
+    <Suspense fallback={<main className="page-shell" style={{ maxWidth: 680 }}>Ödeme sayfası yükleniyor...</main>}>
       <HostedCheckoutContent />
     </Suspense>
   );

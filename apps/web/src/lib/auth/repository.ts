@@ -155,7 +155,17 @@ export interface AuthRepository {
   findTenantById(tenantId: string): Promise<TenantSummary | null>;
   findTenantBySlug(slug: string): Promise<TenantSummary | null>;
   listTenants(): Promise<TenantSummary[]>;
-  createTenant(input: { name: string; slug: string; isActive: boolean }): Promise<TenantSummary>;
+  createTenant(input: {
+    name: string;
+    slug: string;
+    isActive: boolean;
+    description?: string | null;
+    contactEmail?: string | null;
+    contactPhone?: string | null;
+    city?: string | null;
+    district?: string | null;
+    address?: string | null;
+  }): Promise<TenantSummary>;
   updateTenantStatus(tenantId: string, isActive: boolean): Promise<TenantSummary>;
   listUsers(): Promise<UserWithMemberships[]>;
   updateUserAdminFields(
@@ -347,12 +357,24 @@ export class PrismaAuthRepository implements AuthRepository {
     name: string;
     slug: string;
     isActive: boolean;
+    description?: string | null;
+    contactEmail?: string | null;
+    contactPhone?: string | null;
+    city?: string | null;
+    district?: string | null;
+    address?: string | null;
   }): Promise<TenantSummary> {
     return this.db.tenant.create({
       data: {
         name: input.name,
         slug: input.slug,
         isActive: input.isActive,
+        ...(input.description !== undefined ? { description: input.description } : {}),
+        ...(input.contactEmail !== undefined ? { contactEmail: input.contactEmail } : {}),
+        ...(input.contactPhone !== undefined ? { contactPhone: input.contactPhone } : {}),
+        ...(input.city !== undefined ? { city: input.city } : {}),
+        ...(input.district !== undefined ? { district: input.district } : {}),
+        ...(input.address !== undefined ? { address: input.address } : {}),
       },
       select: { id: true, name: true, slug: true, isActive: true, createdAt: true },
     });
@@ -827,6 +849,12 @@ export class InMemoryAuthRepository implements AuthRepository {
     name: string;
     slug: string;
     isActive: boolean;
+    description?: string | null;
+    contactEmail?: string | null;
+    contactPhone?: string | null;
+    city?: string | null;
+    district?: string | null;
+    address?: string | null;
   }): Promise<TenantSummary> {
     const tenant: TenantSummary = {
       id: crypto.randomUUID(),
