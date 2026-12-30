@@ -2,8 +2,10 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
-export default function LoginPage() {
+export default function CustomerLoginPage() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
@@ -11,6 +13,12 @@ export default function LoginPage() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  function completeCustomerRedirect() {
+    window.dispatchEvent(new Event("auth-changed"));
+    router.push("/sahalar");
+    router.refresh();
+  }
 
   async function handleLoginSubmit(e: FormEvent) {
     e.preventDefault();
@@ -40,8 +48,8 @@ export default function LoginPage() {
         return;
       }
 
-      setStatusMessage("Giriş başarılı! Hesabınıza yönlendiriliyorsunuz...");
-      window.location.href = "/hesabim/oturumlar";
+      setStatusMessage("Giriş başarılı! Sahalara yönlendiriliyorsunuz...");
+      completeCustomerRedirect();
     } catch {
       setErrorMessage("Sunucuya bağlanırken bir hata oluştu.");
     } finally {
@@ -69,7 +77,7 @@ export default function LoginPage() {
       }
 
       setStatusMessage("MFA doğrulandı, oturum açıldı!");
-      window.location.href = "/hesabim/oturumlar";
+      completeCustomerRedirect();
     } catch {
       setErrorMessage("Sunucuya bağlanırken bir hata oluştu.");
     } finally {
@@ -80,15 +88,23 @@ export default function LoginPage() {
   return (
     <main className="auth-wrapper">
       <div className="glass-card">
-        <div className="section-eyebrow">Oyuncu & İşletme Girişi</div>
+        <div className="section-eyebrow">Müşteri / Oyuncu Girişi</div>
         <h1 style={{ margin: "0 0 0.4rem", fontSize: "1.65rem" }}>Giriş Yap</h1>
         <p style={{ margin: "0 0 1.5rem", fontSize: "0.92rem", color: "var(--text-muted)" }}>
-          Rezervasyonlarını ve saha operasyonlarını yönetmek için oturum aç.
+          Halı saha rezervasyonu yapmak, maçlarını ve kadronu yönetmek için oyuncu hesabınla oturum aç.
         </p>
 
         {errorMessage && (
           <div role="alert" className="alert-error">
-            {errorMessage}
+            <div>{errorMessage}</div>
+            <div style={{ marginTop: "0.65rem" }}>
+              <Link
+                href={email.trim() ? `/sifremi-unuttum?email=${encodeURIComponent(email.trim())}` : "/sifremi-unuttum"}
+                className="btn btn-secondary btn-sm"
+              >
+                Şifremi Unuttum — Parolamı Sıfırla
+              </Link>
+            </div>
           </div>
         )}
 
@@ -109,7 +125,7 @@ export default function LoginPage() {
                 type="email"
                 required
                 autoComplete="email"
-                placeholder="ornek@halisaha.com"
+                placeholder="oyuncu@ornek.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 style={{ width: "100%" }}
@@ -130,10 +146,20 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 style={{ width: "100%" }}
               />
+              <div style={{ marginTop: "0.4rem", display: "flex", justifyContent: "flex-end" }}>
+                <Link href="/sifremi-unuttum" className="btn btn-secondary btn-sm">
+                  Şifremi Unuttum
+                </Link>
+              </div>
             </div>
 
-            <button type="submit" disabled={loading} className="btn btn-primary" style={{ width: "100%", marginTop: "0.25rem" }}>
-              {loading ? "Kontrol ediliyor..." : "Giriş Yap"}
+            <button
+              type="submit"
+              disabled={loading}
+              className="btn btn-primary"
+              style={{ width: "100%", marginTop: "0.25rem" }}
+            >
+              {loading ? "Kontrol ediliyor..." : "Müşteri Girişi Yap"}
             </button>
           </form>
         ) : (
@@ -161,11 +187,31 @@ export default function LoginPage() {
           </form>
         )}
 
-        <p style={{ marginTop: "1.35rem", marginBottom: 0, fontSize: "0.9rem", textAlign: "center", color: "var(--text-muted)" }}>
-          Hesabınız yok mu? <Link href="/kayit">Üye Ol</Link>
+        <p style={{ marginTop: "1.25rem", marginBottom: 0, fontSize: "0.9rem", textAlign: "center", color: "var(--text-muted)" }}>
+          Hesabınız yok mu? <Link href="/kayit">Müşteri Üyeliği Oluştur</Link>
         </p>
+
+        <div
+          style={{
+            marginTop: "1.25rem",
+            paddingTop: "1rem",
+            borderTop: "1px solid var(--border-subtle, rgba(255,255,255,0.08))",
+            textAlign: "center",
+            fontSize: "0.85rem",
+            color: "var(--text-muted)",
+          }}
+        >
+          <div style={{ marginBottom: "0.45rem" }}>Halı saha işletmecisi veya yöneticisi misiniz?</div>
+          <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center", flexWrap: "wrap" }}>
+            <Link href="/isletme/giris" className="btn btn-secondary btn-sm">
+              İşletme Girişi
+            </Link>
+            <Link href="/isletme/kayit" className="btn btn-ghost btn-sm">
+              Yeni İşletme Hesabı Oluştur
+            </Link>
+          </div>
+        </div>
       </div>
     </main>
   );
 }
-

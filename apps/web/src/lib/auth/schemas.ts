@@ -149,14 +149,64 @@ export const reauthenticateSchema = z
     message: "Yeniden doğrulama için parola veya MFA kodu gereklidir.",
   });
 
-export const forgotPasswordSchema = z.object({
-  email: emailSchema,
-});
+export const forgotPasswordSchema = z
+  .object({
+    channel: z.enum(["EMAIL", "PHONE"]).optional(),
+    email: emailSchema.optional(),
+    phone: phoneSchema.optional(),
+  })
+  .superRefine((data, ctx) => {
+    const channel = data.channel ?? "EMAIL";
+    if (channel === "PHONE") {
+      if (!data.phone) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["phone"],
+          message: "Telefon numarası zorunludur.",
+        });
+      }
+    } else if (!data.email) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["email"],
+        message: "E-posta adresi zorunludur.",
+      });
+    }
+  });
 
-export const resetPasswordSchema = z.object({
-  token: z.string().min(16, "Geçersiz parola sıfırlama bağlantısı."),
-  newPassword: strongPasswordSchema,
-});
+export const resetPasswordSchema = z.union([
+  z.object({
+    token: z.string().min(16, "Geçersiz parola sıfırlama bağlantısı."),
+    newPassword: strongPasswordSchema,
+  }),
+  z
+    .object({
+      channel: z.enum(["EMAIL", "PHONE"]).default("EMAIL"),
+      email: emailSchema.optional(),
+      phone: phoneSchema.optional(),
+      code: z
+        .string({ required_error: "Doğrulama kodu zorunludur." })
+        .trim()
+        .regex(/^\d{6}$/, "6 haneli doğrulama kodunu giriniz."),
+      newPassword: strongPasswordSchema,
+    })
+    .superRefine((data, ctx) => {
+      if (data.channel === "PHONE" && !data.phone) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["phone"],
+          message: "Telefon numarası zorunludur.",
+        });
+      }
+      if (data.channel === "EMAIL" && !data.email) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["email"],
+          message: "E-posta adresi zorunludur.",
+        });
+      }
+    }),
+]);
 
 export const createInvitationSchema = z.object({
   tenantId: z.string().uuid("Geçerli bir işletme (tenant) seçilmelidir."),

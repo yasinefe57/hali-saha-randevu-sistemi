@@ -18,6 +18,7 @@ import {
   requireTenantPermission,
   type AuthenticatedActor,
 } from "@/lib/auth";
+import { getOrSetCache } from "@/lib/cache/redis-cache";
 import { VenueError } from "./errors";
 import {
   PrismaVenueRepository,
@@ -663,45 +664,49 @@ export class VenueService {
       pitches: PitchRecord[];
     }>
   > {
-    const tenants = await this.repo.listActivePublicTenants();
-    const results = await Promise.all(
-      tenants.map(async (tenant) => {
-        const [branches, pitches] = await Promise.all([
-          this.repo.listBranchesByTenant(tenant.id),
-          this.repo.listPitchesByTenant(tenant.id),
-        ]);
-        const activeBranches = branches.filter((b) => b.isActive);
-        const activeBranchIds = new Set(activeBranches.map((b) => b.id));
-        const activePitches = pitches.filter(
-          (p) => p.isActive && activeBranchIds.has(p.branchId)
-        );
+    const { data } = await getOrSetCache("venues:public:list", 15, async () => {
+      const tenants = await this.repo.listActivePublicTenants();
+      const results = await Promise.all(
+        tenants.map(async (tenant) => {
+          const [branches, pitches] = await Promise.all([
+            this.repo.listBranchesByTenant(tenant.id),
+            this.repo.listPitchesByTenant(tenant.id),
+          ]);
+          const activeBranches = branches.filter((b) => b.isActive);
+          const activeBranchIds = new Set(activeBranches.map((b) => b.id));
+          const activePitches = pitches.filter(
+            (p) => p.isActive && activeBranchIds.has(p.branchId)
+          );
 
-        return {
-          tenant: {
-            id: tenant.id,
-            name: tenant.name,
-            slug: tenant.slug,
-            description: tenant.description,
-            city: tenant.city,
-            district: tenant.district,
-            address: tenant.address,
-            contactPhone: tenant.contactPhone,
-            contactEmail: tenant.contactEmail,
-            logoUrl: tenant.logoUrl,
-            depositType: tenant.depositType,
-            depositValue: tenant.depositValue,
-            holdTimeLimitMinutes: tenant.holdTimeLimitMinutes,
-            depositTimeLimitMinutes: tenant.depositTimeLimitMinutes,
-            offerTimeLimitMinutes: tenant.offerTimeLimitMinutes,
-            timezone: tenant.timezone,
-          },
-          branches: activeBranches,
-          pitches: activePitches,
-        };
-      })
-    );
+          return {
+            tenant: {
+              id: tenant.id,
+              name: tenant.name,
+              slug: tenant.slug,
+              description: tenant.description,
+              city: tenant.city,
+              district: tenant.district,
+              address: tenant.address,
+              contactPhone: tenant.contactPhone,
+              contactEmail: tenant.contactEmail,
+              logoUrl: tenant.logoUrl,
+              depositType: tenant.depositType,
+              depositValue: tenant.depositValue,
+              holdTimeLimitMinutes: tenant.holdTimeLimitMinutes,
+              depositTimeLimitMinutes: tenant.depositTimeLimitMinutes,
+              offerTimeLimitMinutes: tenant.offerTimeLimitMinutes,
+              timezone: tenant.timezone,
+            },
+            branches: activeBranches,
+            pitches: activePitches,
+          };
+        })
+      );
 
-    return results;
+      return results;
+    });
+
+    return data;
   }
 
   async getPublicVenueSchedule(

@@ -848,5 +848,80 @@ describe("Faz 3 — Kimlik Doğrulama, Üyelik ve Yetkilendirme Testleri", () =>
       const oldSessionActor = await service.authenticateSessionToken(loginBefore.rawSessionToken);
       expect(oldSessionActor).toBeNull();
     });
+
+    it("e-posta veya telefon numarasına gönderilen 6 haneli doğrulama kodu ile parolayı sıfırlamalıdır", async () => {
+      await service.registerCustomer(
+        {
+          fullName: "Kaan Kaya",
+          email: "kaan@ornek.com",
+          phone: "+905554443322",
+          password: "OldPassword123",
+          kvkkConsent: true,
+          verificationChannel: "EMAIL",
+        },
+        { ipAddress: "10.0.3.1" }
+      );
+
+      // 1) E-posta kanalı ile 6 haneli kod
+      const emailForgotRes = await forgotPasswordRoute(
+        jsonRequest("http://localhost:3000/api/auth/password/forgot", "POST", {
+          channel: "EMAIL",
+          email: "kaan@ornek.com",
+        })
+      );
+      expect(emailForgotRes.status).toBe(200);
+      const emailCode = outbox.latestFor("kaan@ornek.com", "PASSWORD_RESET")?.secretPayload ?? "";
+      expect(emailCode).toMatch(/^\d{6}$/);
+
+      // Yanlış kod reddedilmeli
+      const badCodeReset = await resetPasswordRoute(
+        jsonRequest("http://localhost:3000/api/auth/password/reset", "POST", {
+          channel: "EMAIL",
+          email: "kaan@ornek.com",
+          code: "000000",
+          newPassword: "NewPassword123",
+        })
+      );
+      expect(badCodeReset.status).toBe(400);
+
+      // Doğru e-posta kodu ile sıfırlama
+      const emailResetRes = await resetPasswordRoute(
+        jsonRequest("http://localhost:3000/api/auth/password/reset", "POST", {
+          channel: "EMAIL",
+          email: "kaan@ornek.com",
+          code: emailCode,
+          newPassword: "EmailResetPass1",
+        })
+      );
+      expect(emailResetRes.status).toBe(200);
+
+      // 2) Telefon (SMS) kanalı ile 6 haneli kod (0555... formatında girilse bile normalize edilmeli)
+      const phoneForgotRes = await forgotPasswordRoute(
+        jsonRequest("http://localhost:3000/api/auth/password/forgot", "POST", {
+          channel: "PHONE",
+          phone: "05554443322",
+        })
+      );
+      expect(phoneForgotRes.status).toBe(200);
+      const phoneCode = outbox.latestFor("+905554443322", "PASSWORD_RESET")?.secretPayload ?? "";
+      expect(phoneCode).toMatch(/^\d{6}$/);
+
+      const phoneResetRes = await resetPasswordRoute(
+        jsonRequest("http://localhost:3000/api/auth/password/reset", "POST", {
+          channel: "PHONE",
+          phone: "05554443322",
+          code: phoneCode,
+          newPassword: "PhoneResetPass2",
+        })
+      );
+      expect(phoneResetRes.status).toBe(200);
+
+      // Yeni parola ile giriş başarılı olmalı
+      const loginAfter = await service.login(
+        { email: "kaan@ornek.com", password: "PhoneResetPass2" },
+        { ipAddress: "10.0.3.1" }
+      );
+      expect(loginAfter.status).toBe("AUTHENTICATED");
+    });
   });
 });

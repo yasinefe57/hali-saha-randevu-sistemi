@@ -22,6 +22,7 @@ export async function POST(request: Request) {
           userId: result.userId,
           verificationChannel: result.verificationChannel,
           expiresAt: result.expiresAt.toISOString(),
+          ...(result.devOtpCode ? { devOtpCode: result.devOtpCode } : {}),
           message:
             result.verificationChannel === "PHONE"
               ? "Kaydınız oluşturuldu. Telefonunuza gönderilen doğrulama kodunu onaylayın."

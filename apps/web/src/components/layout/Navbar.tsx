@@ -65,11 +65,18 @@ export function Navbar() {
       }
     }
 
-    loadSession();
+    void loadSession();
+
+    const handleAuthChanged = () => {
+      void loadSession();
+    };
+    window.addEventListener("auth-changed", handleAuthChanged);
+
     return () => {
       active = false;
+      window.removeEventListener("auth-changed", handleAuthChanged);
     };
-  }, [pathname]);
+  }, []);
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -81,6 +88,7 @@ export function Navbar() {
       });
       if (res.ok) {
         setUser(null);
+        window.dispatchEvent(new Event("auth-changed"));
         toast.success("Çıkış yapıldı", "Oturumunuz güvenli bir şekilde sonlandırıldı.");
         router.refresh();
       } else {
@@ -164,8 +172,11 @@ export function Navbar() {
               <Link href="/giris" className="btn btn-ghost btn-sm">
                 Giriş Yap
               </Link>
-              <Link href="/sahalar" className="btn btn-primary btn-sm hide-mobile">
-                Saha Bul
+              <Link href="/kayit" className="btn btn-secondary btn-sm hide-mobile">
+                Üye Ol
+              </Link>
+              <Link href="/isletme/giris" className="btn btn-primary btn-sm hide-mobile">
+                İşletme Girişi
               </Link>
             </>
           )}

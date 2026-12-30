@@ -153,7 +153,12 @@ export class AuthService {
       verificationChannel: "EMAIL" | "PHONE";
     },
     meta: RequestContextMeta
-  ): Promise<{ userId: string; verificationChannel: "EMAIL" | "PHONE"; expiresAt: Date }> {
+  ): Promise<{
+    userId: string;
+    verificationChannel: "EMAIL" | "PHONE";
+    expiresAt: Date;
+    devOtpCode?: string;
+  }> {
     const now = meta.now ?? new Date();
     this.rateLimiter.assertAllowed(
       `register:ip:${meta.ipAddress}`,
@@ -215,10 +220,18 @@ export class AuthService {
       ipAddress: meta.ipAddress,
     });
 
+    const isMockChannel =
+      process.env.NODE_ENV !== "production" &&
+      ((input.verificationChannel === "EMAIL" &&
+        (process.env["EMAIL_PROVIDER"]?.trim().toLowerCase() ?? "mock") === "mock") ||
+        (input.verificationChannel === "PHONE" &&
+          (process.env["SMS_PROVIDER"]?.trim().toLowerCase() ?? "mock") === "mock"));
+
     return {
       userId: user.id,
       verificationChannel: input.verificationChannel,
       expiresAt,
+      ...(isMockChannel ? { devOtpCode: otpCode } : {}),
     };
   }
 
@@ -253,6 +266,7 @@ export class AuthService {
     tenantSlug: string;
     verificationChannel: "EMAIL" | "PHONE";
     expiresAt: Date;
+    devOtpCode?: string;
   }> {
     const now = meta.now ?? new Date();
     this.rateLimiter.assertAllowed(
@@ -321,10 +335,12 @@ export class AuthService {
       ? `${input.description}\n${verificationSummary}`
       : verificationSummary;
 
+    const requireAdminApproval = process.env["REQUIRE_ADMIN_TENANT_APPROVAL"] === "true";
+
     const tenant = await this.repo.createTenant({
       name: input.businessName,
       slug: finalSlug,
-      isActive: false,
+      isActive: !requireAdminApproval,
       city: input.city,
       district: input.district,
       address: input.address,
@@ -378,12 +394,20 @@ export class AuthService {
       ipAddress: meta.ipAddress,
     });
 
+    const isMockChannel =
+      process.env.NODE_ENV !== "production" &&
+      ((input.verificationChannel === "EMAIL" &&
+        (process.env["EMAIL_PROVIDER"]?.trim().toLowerCase() ?? "mock") === "mock") ||
+        (input.verificationChannel === "PHONE" &&
+          (process.env["SMS_PROVIDER"]?.trim().toLowerCase() ?? "mock") === "mock"));
+
     return {
       userId: user.id,
       tenantId: tenant.id,
       tenantSlug: tenant.slug,
       verificationChannel: input.verificationChannel,
       expiresAt,
+      ...(isMockChannel ? { devOtpCode: otpCode } : {}),
     };
   }
 
@@ -730,49 +754,74 @@ export class AuthService {
   }
 
   /**
-   * 3. Parola sıfırlama talebi (Enumeration korumalı, süreli ve tek kullanımlık token).
+   * 3. Parola sıfırlama talebi (Enumeration korumalı, süreli ve tek kullanımlık kod veya token).
+   * - `channel` ("EMAIL" | "PHONE") belirtildiğinde 6 haneli tek kullanımlık doğrulama kodu üretir.
+   * - `channel` belirtilmeden yalnızca `email` gönderildiğinde geriye dönük uyumluluk için uzun sıfırlama token'ı üretir.
    */
   async requestPasswordReset(
-    input: { email: string },
+    input: {
+      channel?: "EMAIL" | "PHONE" | undefined;
+      email?: string | undefined;
+      phone?: string | undefined;
+    },
     meta: RequestContextMeta
-  ): Promise<{ accepted: true }> {
+  ): Promise<{
+    accepted: true;
+    channel: "EMAIL" | "PHONE";
+    expiresAt: Date;
+    devOtpCode?: string;
+  }> {
     const now = meta.now ?? new Date();
-    const normalizedEmail = input.email.toLowerCase();
+    const channel: "EMAIL" | "PHONE" = input.channel ?? "EMAIL";
+    const useOtpCode = input.channel !== undefined;
+    const expiresAt = new Date(now.getTime() + PASSWORD_RESET_TTL_MS);
 
     this.rateLimiter.assertAllowed(
       `pwreset:ip:${meta.ipAddress}`,
       AUTH_RATE_LIMITS.passwordResetByIp,
       now.getTime()
     );
+
+    const identifier =
+      channel === "PHONE" ? (input.phone ?? "").trim() : (input.email ?? "").trim().toLowerCase();
+
     this.rateLimiter.assertAllowed(
-      `pwreset:email:${normalizedEmail}`,
+      `pwreset:${channel.toLowerCase()}:${identifier}`,
       AUTH_RATE_LIMITS.passwordResetByEmail,
       now.getTime()
     );
 
-    const user = await this.repo.findUserByEmail(normalizedEmail);
+    const user =
+      channel === "PHONE"
+        ? await this.repo.findUserByPhone(identifier)
+        : await this.repo.findUserByEmail(identifier);
+
     if (!user || !user.isActive) {
       // Kullanıcı varlığını dışarıya sızdırmamak için aynı başarılı sonucu döneriz.
-      return { accepted: true };
+      return { accepted: true, channel, expiresAt };
     }
 
     await this.repo.invalidateUnusedTokens(user.id, TokenType.PASSWORD_RESET, now);
-    const rawResetToken = generateOpaqueToken(32);
-    const expiresAt = new Date(now.getTime() + PASSWORD_RESET_TTL_MS);
+
+    const secretPayload = useOtpCode ? generateOtpCode() : generateOpaqueToken(32);
+    const tokenHash = useOtpCode
+      ? hashScopedOtp(user.id, TokenType.PASSWORD_RESET, secretPayload)
+      : hashToken(secretPayload);
+    const target = channel === "PHONE" ? user.phone : user.email;
 
     await this.repo.createVerificationToken({
       userId: user.id,
       type: TokenType.PASSWORD_RESET,
-      tokenHash: hashToken(rawResetToken),
-      target: user.email,
+      tokenHash,
+      target,
       expiresAt,
     });
 
     await this.notifier.dispatch({
-      to: user.email,
-      channel: "EMAIL",
+      to: target,
+      channel,
       kind: "PASSWORD_RESET",
-      secretPayload: rawResetToken,
+      secretPayload,
       expiresAt,
       userId: user.id,
     });
@@ -782,27 +831,69 @@ export class AuthService {
       action: AuditAction.AUTH_PASSWORD_RESET_REQUEST,
       entityType: "User",
       entityId: user.id,
-      reason: "Parola sıfırlama bağlantısı talep edildi",
+      reason: `Parola sıfırlama ${useOtpCode ? "kodu" : "bağlantısı"} talep edildi (${channel})`,
       ipAddress: meta.ipAddress,
     });
 
-    return { accepted: true };
+    const isMockChannel =
+      useOtpCode &&
+      process.env.NODE_ENV !== "production" &&
+      ((channel === "EMAIL" &&
+        (process.env["EMAIL_PROVIDER"]?.trim().toLowerCase() ?? "mock") === "mock") ||
+        (channel === "PHONE" &&
+          (process.env["SMS_PROVIDER"]?.trim().toLowerCase() ?? "mock") === "mock"));
+
+    return {
+      accepted: true,
+      channel,
+      expiresAt,
+      ...(isMockChannel ? { devOtpCode: secretPayload } : {}),
+    };
   }
 
   /**
-   * Tek kullanımlık ve süreli token ile parolayı sıfırlar ve tüm aktif oturumları düşürür.
+   * Tek kullanımlık ve süreli token veya 6 haneli doğrulama kodu ile parolayı sıfırlar ve tüm aktif oturumları düşürür.
    */
   async resetPassword(
-    input: { token: string; newPassword: string },
+    input:
+      | { token: string; newPassword: string }
+      | {
+          channel?: "EMAIL" | "PHONE" | undefined;
+          email?: string | undefined;
+          phone?: string | undefined;
+          code: string;
+          newPassword: string;
+        },
     meta: RequestContextMeta
   ): Promise<{ reset: true }> {
     const now = meta.now ?? new Date();
-    const tokenRecord = await this.repo.findVerificationTokenByHash(hashToken(input.token));
+    let tokenRecord: Awaited<ReturnType<typeof this.repo.findVerificationTokenByHash>> = null;
+
+    if ("token" in input) {
+      tokenRecord = await this.repo.findVerificationTokenByHash(hashToken(input.token));
+    } else {
+      const channel = input.channel ?? "EMAIL";
+      const identifier =
+        channel === "PHONE" ? (input.phone ?? "").trim() : (input.email ?? "").trim().toLowerCase();
+      const user =
+        channel === "PHONE"
+          ? await this.repo.findUserByPhone(identifier)
+          : await this.repo.findUserByEmail(identifier);
+
+      if (user && user.isActive) {
+        tokenRecord = await this.repo.findVerificationTokenByHash(
+          hashScopedOtp(user.id, TokenType.PASSWORD_RESET, input.code.trim())
+        );
+        if (tokenRecord && tokenRecord.userId !== user.id) {
+          tokenRecord = null;
+        }
+      }
+    }
 
     if (!tokenRecord || tokenRecord.type !== TokenType.PASSWORD_RESET) {
       throw new AuthError(
         "INVALID_OR_EXPIRED_TOKEN",
-        "Parola sıfırlama bağlantısı geçersiz veya süresi dolmuş.",
+        "Parola sıfırlama kodu veya bağlantısı geçersiz ya da süresi dolmuş.",
         400
       );
     }
@@ -812,7 +903,7 @@ export class AuthService {
     if (!consumed) {
       throw new AuthError(
         "INVALID_OR_EXPIRED_TOKEN",
-        "Parola sıfırlama bağlantısı daha önce kullanılmış veya süresi dolmuş.",
+        "Parola sıfırlama kodu veya bağlantısı daha önce kullanılmış ya da süresi dolmuş.",
         400
       );
     }

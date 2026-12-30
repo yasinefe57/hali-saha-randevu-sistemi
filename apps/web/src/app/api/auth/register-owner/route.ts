@@ -24,10 +24,11 @@ export async function POST(request: Request) {
           tenantSlug: result.tenantSlug,
           verificationChannel: result.verificationChannel,
           expiresAt: result.expiresAt.toISOString(),
+          ...(result.devOtpCode ? { devOtpCode: result.devOtpCode } : {}),
           message:
             result.verificationChannel === "PHONE"
-              ? "İşletme başvurunuz alındı. Telefonunuza gönderilen doğrulama kodunu onaylayın; işletmeniz Platform Yöneticisi onayından sonra aktif edilecektir."
-              : "İşletme başvurunuz alındı. E-posta adresinize gönderilen doğrulama kodunu onaylayın; işletmeniz Platform Yöneticisi onayından sonra aktif edilecektir.",
+              ? "İşletme hesabınız oluşturuldu. Telefonunuza gönderilen doğrulama kodunu onayladıktan sonra İşletme Paneliniz kullanıma hazır olacaktır."
+              : "İşletme hesabınız oluşturuldu. E-posta adresinize gönderilen doğrulama kodunu onayladıktan sonra İşletme Paneliniz kullanıma hazır olacaktır.",
         },
       },
       { status: 201 }

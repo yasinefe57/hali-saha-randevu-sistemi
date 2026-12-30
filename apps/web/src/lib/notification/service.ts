@@ -1310,9 +1310,13 @@ export class NotificationService {
       /\/$/,
       ""
     );
+    const isOtpPasswordReset =
+      params.kind === "PASSWORD_RESET" && /^\d{6}$/.test(params.secretPayload);
     const actionUrl =
       params.kind === "PASSWORD_RESET"
-        ? `${appUrl}/giris?resetToken=${encodeURIComponent(params.secretPayload)}`
+        ? isOtpPasswordReset
+          ? `${appUrl}/sifremi-unuttum`
+          : `${appUrl}/giris?resetToken=${encodeURIComponent(params.secretPayload)}`
         : params.kind === "INVITATION"
           ? `${appUrl}/kayit?inviteToken=${encodeURIComponent(params.secretPayload)}`
           : "";
@@ -1329,7 +1333,8 @@ export class NotificationService {
       recipientOverrides: { [targetChannel]: params.to },
       variables: {
         tenantName: params.tenantName ?? "Halı Saha Platformu",
-        otpCode: params.kind === "VERIFICATION" ? params.secretPayload : "",
+        otpCode:
+          params.kind === "VERIFICATION" || isOtpPasswordReset ? params.secretPayload : "",
         actionUrl,
         role: params.role ?? "",
         expiresAt: expiresLocal,

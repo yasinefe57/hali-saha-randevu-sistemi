@@ -14,12 +14,17 @@ export async function POST(request: Request) {
     const parsed = forgotPasswordSchema.parse(body);
     const meta = extractRequestMeta(request);
 
-    await getAuthService().requestPasswordReset(parsed, meta);
+    const result = await getAuthService().requestPasswordReset(parsed, meta);
 
     return NextResponse.json({
       data: {
+        channel: result.channel,
+        expiresAt: result.expiresAt.toISOString(),
+        ...(result.devOtpCode ? { devOtpCode: result.devOtpCode } : {}),
         message:
-          "Eğer bu e-posta adresi sistemimizde kayıtlıysa, parola sıfırlama bağlantısı gönderilmiştir.",
+          result.channel === "PHONE"
+            ? "Eğer bu telefon numarası sistemimizde kayıtlıysa, 6 haneli parola sıfırlama kodu SMS ile gönderilmiştir."
+            : "Eğer bu e-posta adresi sistemimizde kayıtlıysa, parola sıfırlama kodu gönderilmiştir.",
       },
     });
   } catch (error) {

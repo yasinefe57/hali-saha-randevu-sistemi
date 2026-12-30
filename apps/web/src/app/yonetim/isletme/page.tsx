@@ -1184,12 +1184,20 @@ export default function BusinessCalendarManagementPage() {
         <Card variant="bento">
           <EmptyState
             icon={<ShieldCheckIcon size={28} />}
-            title="İşletme Yetkisi Gerekli"
-            description="Bu paneli kullanmak için işletme sahibi (OWNER) veya yetkili personel (STAFF) hesabıyla giriş yapmalısınız."
+            title="İşletme Paneli İçin Oturum Gerekli"
+            description="Bu paneli görüntülemek için işletme sahibi (OWNER) veya yetkili personel (STAFF) hesabıyla giriş yapabilir ya da yeni bir işletme hesabı oluşturabilirsiniz."
             action={
-              <Link href="/giris" className="ui-btn ui-btn-primary">
-                Giriş Yap
-              </Link>
+              <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", justifyContent: "center" }}>
+                <Link href="/isletme/giris" className="ui-btn ui-btn-primary">
+                  İşletme Girişi Yap
+                </Link>
+                <Link href="/isletme/kayit" className="ui-btn ui-btn-secondary">
+                  Yeni İşletme Hesabı Oluştur
+                </Link>
+                <Link href="/giris" className="ui-btn ui-btn-ghost">
+                  Müşteri Girişi
+                </Link>
+              </div>
             }
           />
         </Card>
